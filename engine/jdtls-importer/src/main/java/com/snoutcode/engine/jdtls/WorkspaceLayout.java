@@ -17,6 +17,7 @@ import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.ls.core.internal.JavaLanguageServerPlugin;
+import org.eclipse.jdt.ls.core.internal.ProjectUtils;
 
 import java.io.File;
 import java.net.URI;
@@ -63,6 +64,15 @@ final class WorkspaceLayout {
         for (IProject project : root.getProjects()) {
             if (SnoutNature.has(project) && !wanted.contains(project.getName())
                 && plan.rootDir.getPath().equals(project.getPersistentProperty(ROOT_DIR))) {
+                project.delete(false, true, progress.split(0)); // only the workspace copy and links
+            }
+        }
+        // A folder jdtls once imported on its own, when it started without a model: its
+        // "invisible" project compiles whatever Java it was shown there (a tool's copies of the
+        // JDK sources), failing every build. The workspace is this root's alone, so it goes.
+        for (IProject project : root.getProjects()) {
+            if (ProjectUtils.isUnmanagedFolder(project)) {
+                JavaLanguageServerPlugin.logInfo("SnoutCode: removed jdtls's own project " + project.getName());
                 project.delete(false, true, progress.split(0)); // only the workspace copy and links
             }
         }

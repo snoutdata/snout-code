@@ -83,7 +83,7 @@ Running a main class from the gutter makes its configuration the title bar's, wh
 
 ## How a run starts
 
-A main class runs as the editor compiled it, not through Gradle or Maven, so it waits until every module is ready. Gradle tasks and tests compile through Gradle, Maven goals and tests through Maven, and only wait for the engine. In a Maven module, the main class runs with the module's runtime classpath as Maven resolves it (`compile` and `runtime` scopes), and its tests run through Surefire with the module's test classpath; see [Maven](maven.md#run-and-debug).
+A main class runs as the editor compiled it, not through Gradle or Maven, so it waits until every module is ready. Before it starts, SnoutCode reads the sources from disk again and compiles what changed, so a file an agent, a terminal or another app changed runs as it is now. If the code does not compile, the console lists the errors first, each a link to its line, and the run starts anyway: it fails only where it reaches the code with the error. Gradle tasks and tests compile through Gradle, Maven goals and tests through Maven, and only wait for the engine. In a Maven module, the main class runs with the module's runtime classpath as Maven resolves it (`compile` and `runtime` scopes), and its tests run through Surefire with the module's test classpath; see [Maven](maven.md#run-and-debug).
 
 If you start a run before the Java engine is ready, the run's tab says **Waiting for the Java engine**, and the run starts as soon as the engine is ready.
 
