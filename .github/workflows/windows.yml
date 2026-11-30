@@ -194,6 +194,16 @@ jobs:
           # A tag's build is a release: it updates itself (docs/updates.md).
           SNOUT_OFFICIAL_BUILD: ${{ github.ref_type == 'tag' && '1' || '' }}
         run: scripts\package-windows.ps1 -ServerDist target\snout-server-dist -Stage build
+      # A clean Windows has no Visual C++ runtime, so the app must not load one (.cargo/config.toml).
+      - name: No Visual C++ runtime needed
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\dumpbin.exe' | Select-Object -First 1
+          if (-not $dumpbin) { throw "dumpbin.exe not found" }
+          $deps = & $dumpbin /nologo /dependents target\windows-package\root\snout-code.exe
+          if ($LASTEXITCODE -ne 0) { $deps; exit 1 }
+          $deps
+          if ($deps -match 'VCRUNTIME|MSVCP') { throw "snout-code.exe needs the Visual C++ runtime" }
       - name: Make the installer, unsigned
         if: env.SIGN_WINDOWS != 'true'
         run: scripts\package-windows.ps1 -ServerDist target\snout-server-dist -Stage installer
