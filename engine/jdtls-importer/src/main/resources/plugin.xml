@@ -19,6 +19,8 @@
       <delegateCommandHandler class="com.snoutcode.engine.jdtls.SnoutCommands">
          <command id="snout.refreshClassFolders"/>
          <command id="snout.reimport"/>
+         <command id="snout.refreshSources"/>
+         <command id="snout.compileErrors"/>
          <command id="snout.threadDump"/>
          <command id="snout.startDebugSession"/>
       </delegateCommandHandler>

@@ -495,6 +495,7 @@ final class Engine implements GradleRuns.Client {
         switch (String.valueOf(kind)) {
             case "main" -> {
                 if (!dryRun) {
+                    sourcesBeforeLaunch();
                     scalaBeforeLaunch(string(config, "build"));
                 }
                 return Launches.main(this, config, debug, dryRun);
@@ -925,6 +926,18 @@ final class Engine implements GradleRuns.Client {
         } catch (ExecutionException e) {
             throw e.getCause() instanceof Exception x ? x : new IOException(e.getCause());
         }
+    }
+
+    /**
+     * Before a main class launches as jdtls compiled it: jdtls reads the source folders from disk
+     * again and builds what changed. A file an agent or a terminal wrote, that no editor has open,
+     * would otherwise run as jdtls last compiled it.
+     */
+    private void sourcesBeforeLaunch() throws Exception {
+        long start = System.nanoTime();
+        executeCommand("snout.refreshSources", new JsonArray(), 120);
+        jdtlsRequest("java/buildWorkspace", new com.google.gson.JsonPrimitive(false), 30 * 60);
+        log.println("snout-engine: read the sources and built before the launch in " + (System.nanoTime() - start) / 1_000_000 + " ms");
     }
 
     /**

@@ -68,6 +68,7 @@ final class Launches {
             return out;
         }
         GradleRuns.Run run = engine.register();
+        warnCompileErrors(engine, run, r.projectName());
         int jdwp = debug ? freePort() : -1;
         Integer dapPort = debug ? startDebugSession(engine) : null;
         Path argFile = engine.runDir().resolve(run.id + "-" + ProcessHandle.current().pid() + ".args");
@@ -503,6 +504,46 @@ final class Launches {
             return Integer.parseInt(v.split("[.+-]")[0]);
         } catch (IOException | RuntimeException e) {
             return 0;
+        }
+    }
+
+    /**
+     * jdtls writes classes for code that does not compile, which fail only when the run reaches
+     * it: the run says so before it starts, with the errors of its module and those it uses.
+     */
+    private static void warnCompileErrors(Engine engine, GradleRuns.Run run, String projectName) {
+        if (projectName == null) {
+            return;
+        }
+        JsonObject found;
+        try {
+            JsonArray a = new JsonArray();
+            a.add(projectName);
+            JsonElement e = engine.executeCommand("snout.compileErrors", a, 60);
+            if (e == null || !e.isJsonObject()) {
+                return;
+            }
+            found = e.getAsJsonObject();
+        } catch (Exception e) {
+            return;
+        }
+        int total = found.has("total") ? found.get("total").getAsInt() : 0;
+        if (total == 0) {
+            return;
+        }
+        GradleRuns.output(run, engine, "stderr", total == 1
+            ? "The code has a compile error. The run starts anyway, and fails where it reaches it:"
+            : "The code has " + total + " compile errors. The run starts anyway, and fails where it reaches them:");
+        JsonArray errors = found.getAsJsonArray("errors");
+        for (JsonElement e : errors == null ? new JsonArray() : errors) {
+            JsonObject o = e.getAsJsonObject();
+            int line = o.has("line") ? o.get("line").getAsInt() : 0;
+            String where = Engine.string(o, "path") + (line > 0 ? ":" + line : "");
+            GradleRuns.output(run, engine, "stderr", where + ": " + Engine.string(o, "message"));
+        }
+        int shown = errors == null ? 0 : errors.size();
+        if (total > shown) {
+            GradleRuns.output(run, engine, "stderr", "and " + (total - shown) + " more (see Problems)");
         }
     }
 

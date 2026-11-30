@@ -1,12 +1,16 @@
 package com.snoutcode.engine.jdtls;
 
 import org.eclipse.core.resources.IFolder;
+import org.eclipse.core.resources.IMarker;
+import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IWorkspace;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.Path;
 import org.eclipse.core.runtime.jobs.Job;
+import org.eclipse.jdt.core.IJavaModelMarker;
+import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.internal.core.ExternalFoldersManager;
 import org.eclipse.jdt.ls.core.internal.IDelegateCommandHandler;
@@ -24,7 +28,14 @@ import java.lang.management.ThreadInfo;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.core.runtime.Platform;
 import org.osgi.framework.Bundle;
@@ -41,6 +52,18 @@ import org.osgi.framework.Bundle;
  * <p>{@code snout.reimport}: reads the model file again and brings the JDT projects in line with
  * it, as the import at the start does, after the engine synced a build again or the Scala bridge
  * changed its class folders. Answers how many projects the model has.
+ *
+ * <p>{@code snout.refreshSources}: before a main class runs as jdtls compiled it, reads every
+ * project's linked source folders from disk again. A file changed outside the editors (by an
+ * agent, a terminal or another app) reaches jdtls only through a watched-files notification,
+ * which nothing sends for files no editor has open; without the refresh the run would start the
+ * classes of the file as it was. The resource change then rebuilds what changed. Answers how
+ * many folders it refreshed.
+ *
+ * <p>{@code snout.compileErrors project}: the compile and build path errors of a project and of
+ * every project it requires, as {@code [ { path, line, message } ]}, the first {@value
+ * #MAX_ERRORS}, and {@code total}: what a main class run says before it starts, since jdtls
+ * writes classes for code that does not compile and the run fails only where it reaches it.
  *
  * <p>{@code snout.threadDump}: jdtls's threads, their stacks and the locks they hold or wait
  * for, as text: what the engine logs when a command to jdtls times out.
@@ -59,6 +82,12 @@ public final class SnoutCommands implements IDelegateCommandHandler {
         }
         if ("snout.startDebugSession".equals(commandId)) {
             return startDebugSession();
+        }
+        if ("snout.refreshSources".equals(commandId)) {
+            return refreshSources(monitor);
+        }
+        if ("snout.compileErrors".equals(commandId)) {
+            return compileErrors(arguments == null || arguments.isEmpty() ? null : String.valueOf(arguments.get(0)));
         }
         if ("snout.threadDump".equals(commandId)) {
             return threadDump();
@@ -83,6 +112,72 @@ public final class SnoutCommands implements IDelegateCommandHandler {
         JavaLanguageServerPlugin.logInfo("SnoutCode: refreshed " + refreshed + " class folder(s) in "
             + (System.currentTimeMillis() - start) + " ms");
         return refreshed;
+    }
+
+    private static int refreshSources(IProgressMonitor monitor) throws Exception {
+        long start = System.currentTimeMillis();
+        int refreshed = 0;
+        for (IProject project : ResourcesPlugin.getWorkspace().getRoot().getProjects()) {
+            if (!project.isOpen() || project.isHidden()) {
+                continue;
+            }
+            // The source roots are links; the project's own folders hold only its output.
+            for (IResource member : project.members()) {
+                if (member.isLinked()) {
+                    member.refreshLocal(IResource.DEPTH_INFINITE, monitor);
+                    refreshed++;
+                }
+            }
+        }
+        JavaLanguageServerPlugin.logInfo("SnoutCode: read " + refreshed + " source folder(s) again in "
+            + (System.currentTimeMillis() - start) + " ms");
+        return refreshed;
+    }
+
+    static final int MAX_ERRORS = 20;
+
+    private static Map<String, Object> compileErrors(String projectName) throws Exception {
+        List<Map<String, Object>> errors = new ArrayList<>();
+        int total = 0;
+        Set<String> seen = new LinkedHashSet<>();
+        Deque<String> todo = new ArrayDeque<>();
+        if (projectName != null) {
+            todo.add(projectName);
+        }
+        while (!todo.isEmpty()) {
+            String name = todo.poll();
+            if (!seen.add(name)) {
+                continue;
+            }
+            IProject project = ResourcesPlugin.getWorkspace().getRoot().getProject(name);
+            if (!project.isAccessible()) {
+                continue;
+            }
+            IJavaProject java = JavaCore.create(project);
+            if (java.exists()) {
+                todo.addAll(List.of(java.getRequiredProjectNames()));
+            }
+            for (String type : List.of(IJavaModelMarker.BUILDPATH_PROBLEM_MARKER, IJavaModelMarker.JAVA_MODEL_PROBLEM_MARKER)) {
+                for (IMarker marker : project.findMarkers(type, false, IResource.DEPTH_INFINITE)) {
+                    if (marker.getAttribute(IMarker.SEVERITY, IMarker.SEVERITY_INFO) != IMarker.SEVERITY_ERROR) {
+                        continue;
+                    }
+                    total++;
+                    if (errors.size() < MAX_ERRORS) {
+                        Map<String, Object> e = new LinkedHashMap<>();
+                        IResource resource = marker.getResource();
+                        e.put("path", resource.getLocation() == null ? resource.getFullPath().toString() : resource.getLocation().toOSString());
+                        e.put("line", marker.getAttribute(IMarker.LINE_NUMBER, 0));
+                        e.put("message", marker.getAttribute(IMarker.MESSAGE, ""));
+                        errors.add(e);
+                    }
+                }
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("errors", errors);
+        out.put("total", total);
+        return out;
     }
 
     private static int reimport(IProgressMonitor monitor) throws Exception {

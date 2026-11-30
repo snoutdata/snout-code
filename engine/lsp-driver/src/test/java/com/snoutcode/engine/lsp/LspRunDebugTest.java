@@ -224,6 +224,39 @@ class LspRunDebugTest {
         assertTrue(client.outputLines(runId).stream().anyMatch(l -> l.startsWith("total ")), client.outputLines(runId).toString());
     }
 
+    @Test
+    @Order(6)
+    void runsAFileChangedOutsideTheEditors() throws Exception {
+        // Written straight to disk, as an agent or a terminal does: no editor has it open, and
+        // jdtls hears nothing of it.
+        Path greeter = project.resolve("app/src/main/java/demo/app/Greeter.java");
+        Files.writeString(greeter, Files.readString(greeter).replace("\"hello \"", "\"changed on disk \""));
+        JsonObject params = new JsonObject();
+        params.add("config", mainConfig);
+        String runId = client.request("snout/run", params, LONG).getAsJsonObject().get("runId").getAsString();
+        JsonObject done = client.awaitNotification("snout/taskFinished", runId, p -> true, LONG);
+        assertEquals(0, done.get("exitCode").getAsInt(), done + " " + client.outputLines(runId));
+        assertTrue(client.outputLines(runId).contains("changed on disk debugger"), client.outputLines(runId).toString());
+    }
+
+    @Test
+    @Order(7)
+    void saysWhatDoesNotCompileBeforeItRuns() throws Exception {
+        // A method main never calls: the run goes ahead, and its console names the error first.
+        Path greeter = project.resolve("app/src/main/java/demo/app/Greeter.java");
+        String text = Files.readString(greeter);
+        Files.writeString(greeter, text.substring(0, text.lastIndexOf('}')) + "    static int broken() { return \"no\"; }\n}\n");
+        JsonObject params = new JsonObject();
+        params.add("config", mainConfig);
+        String runId = client.request("snout/run", params, LONG).getAsJsonObject().get("runId").getAsString();
+        JsonObject done = client.awaitNotification("snout/taskFinished", runId, p -> true, LONG);
+        List<String> lines = client.outputLines(runId);
+        assertEquals(0, done.get("exitCode").getAsInt(), done + " " + lines);
+        assertTrue(lines.contains("The code has a compile error. The run starts anyway, and fails where it reaches it:"), lines.toString());
+        assertTrue(lines.stream().anyMatch(l -> l.startsWith(greeter + ":")), lines.toString());
+        assertTrue(lines.contains("changed on disk debugger"), lines.toString());
+    }
+
     private static JsonObject topFrame(DapClient dap, int thread) throws IOException {
         JsonObject trace = dap.request("stackTrace", JsonParser.parseString("{ \"threadId\": " + thread + ", \"levels\": 20 }"), LONG);
         return trace.getAsJsonArray("stackFrames").get(0).getAsJsonObject();
