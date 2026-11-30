@@ -778,7 +778,7 @@ impl Runs {
         }
     }
 
-    fn say(&self, text: impl Into<String>, cx: &mut Context<Self>) {
+    pub(crate) fn say(&self, text: impl Into<String>, cx: &mut Context<Self>) {
         let text = text.into();
         self.model.update(cx, |m, cx| {
             m.message = text;

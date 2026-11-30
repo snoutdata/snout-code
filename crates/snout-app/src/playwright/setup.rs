@@ -406,6 +406,9 @@ impl Setup {
             .is_some_and(|e| e.outcome == crate::run::Outcome::Success);
         if !ok {
             self.error = Some(ts!("pwsetup-the-install-did-not-finish-see-the-build").into());
+        } else if matches!(self.need, Some(Need::Packages { .. })) {
+            // In place of a run's "install the packages first".
+            self.runs.update(cx, |r, cx| r.say(ts!("pwsetup-packages-installed"), cx));
         }
         if ok
             && matches!(self.need, Some(Need::Packages { .. }))

@@ -4,8 +4,8 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::tooltip::Tooltip;
@@ -44,6 +44,12 @@ pub fn badge_color(name: &str, p: &Palette) -> gpui::Hsla {
     p.badge(gpui::hsla(hue, 0.45, if p.dark { 0.42 } else { 0.5 }, 1.))
 }
 
+/// Takes a press on a title bar button, so the click lands. The bar is a drag area: on
+/// Windows a press nothing takes starts a window move, which eats the release.
+fn claim_press(_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut gpui::App) {
+    cx.stop_propagation();
+}
+
 /// A quiet button of the title bar: filled only under the pointer.
 fn bar_button(id: &'static str, p: &Palette) -> gpui::Stateful<gpui::Div> {
     let hover = p.button_hover;
@@ -74,7 +80,7 @@ fn icon_button(id: &'static str, g: Icon, tip: &'static str, enabled: bool, p: &
         .items_center()
         .justify_center()
         .rounded(px(5.))
-        .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(hover)))
+        .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(hover)).on_mouse_down(MouseButton::Left, claim_press))
         .tooltip(move |w, cx| Tooltip::new(crate::keymap::shown(tip)).build(w, cx))
         .child(icon(g, 16., ink))
 }
@@ -99,7 +105,7 @@ fn tip_button(
         .items_center()
         .justify_center()
         .rounded(px(5.))
-        .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(hover)))
+        .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(hover)).on_mouse_down(MouseButton::Left, claim_press))
         .tooltip(move |w, cx| Tooltip::new(crate::keymap::shown(&tip)).build(w, cx))
         .child(icon(g, 16., ink))
 }
@@ -287,6 +293,7 @@ impl Workspace {
                                 .child(b),
                         )
                         .child(icon(Icon::ChevronDown, 12., if p.tinted { p.branch() } else { p.fg_dim }))
+                        .on_mouse_down(MouseButton::Left, claim_press)
                         .on_click(cx.listener(|this, _, window, cx| this.toggle_branches(window, cx))),
                 )
                 .children(self.branch_popup.clone().map(|popup| {

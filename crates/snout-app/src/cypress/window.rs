@@ -92,6 +92,8 @@ pub struct CypressWindow {
     _scan: Option<Task<()>>,
     /// The suite and the session last looked at: a new one, or a run that ended, looks again.
     seen: (Option<Suite>, Option<u64>, bool),
+    /// The file of the editor tab in front: its spec row is marked.
+    pub active: Option<PathBuf>,
     focus: FocusHandle,
 }
 
@@ -107,10 +109,19 @@ impl CypressWindow {
             scanning: false,
             _scan: None,
             seen: (None, None, false),
+            active: None,
             focus: cx.focus_handle(),
         };
         this.tests_changed(cx);
         this
+    }
+
+    /// The editor tab in front changed to `path`.
+    pub fn follow(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
+        if self.active != path {
+            self.active = path;
+            cx.notify();
+        }
     }
 
     /// The package with Cypress, or the run in front, changed: look at the specs again.
@@ -490,6 +501,7 @@ impl Render for CypressWindow {
                 .into_any_element()
         } else {
             let tests = self.tests.clone();
+            let active = self.active.clone();
             uniform_list("cypress-specs", count, move |range, _, cx| {
                 let p = palette(cx);
                 range
@@ -510,7 +522,7 @@ impl Render for CypressWindow {
                         let group: gpui::SharedString = format!("cypress-spec-{i}").into();
                         crate::components::list_row_h(
                             ("cypress-spec", i),
-                            crate::components::RowState::default(),
+                            crate::components::RowState::current(active.as_ref() == Some(&file)),
                             crate::components::TREE_ROW_H,
                             &p,
                         )

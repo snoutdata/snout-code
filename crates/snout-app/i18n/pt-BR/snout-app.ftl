@@ -1927,6 +1927,7 @@ pwsetup-install-packages = Instalar pacotes
 pwsetup-install-playwright-browsers = Instalar os navegadores do Playwright
 pwsetup-no-node-fits-this-project-download-it-from = Nenhum Node serve para este projeto: baixe primeiro pela barra acima.
 pwsetup-the-install-did-not-finish-see-the-build = A instalação não terminou: veja a janela de build.
+pwsetup-packages-installed = Os pacotes estão instalados.
 
 ## pwreport
 

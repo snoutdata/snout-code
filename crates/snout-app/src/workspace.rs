@@ -1190,11 +1190,13 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The editor in front changed: the status bar and the file tree follow it.
+    /// The editor in front changed: the status bar, the file tree and the Cypress window
+    /// follow it.
     pub fn set_active_editor(&mut self, editor: Option<&Entity<EditorPanel>>, cx: &mut Context<Self>) {
         self.status.update(cx, |s, cx| s.set_editor(editor, cx));
         self.structure.update(cx, |s, cx| s.follow(editor, cx));
         let path = editor.map(|e| e.read(cx).path.clone());
+        self.cypress.update(cx, |c, cx| c.follow(path.clone(), cx));
         if let Some(e) = editor.filter(|e| e.read(cx).class_file.is_none()) {
             let p = e.read(cx).path.clone();
             self.model.update(cx, |m, _| m.note_recent_file(&p));

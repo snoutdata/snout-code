@@ -427,7 +427,7 @@ fn the_bar_installs_the_packages_in_the_build_window(cx: &mut gpui::TestAppConte
         "package.json",
         r#"{ "name": "e2e", "private": true, "devDependencies": { "@playwright/test": "1.64.1" } }"#,
     );
-    let (_, ws, cx) = open(cx, with_repo(&repo));
+    let (model, ws, cx) = open(cx, with_repo(&repo));
     let (setup, runs) = cx.update(|_, cx| (ws.read(cx).pw_setup.clone(), ws.read(cx).runs.clone()));
     assert!(pump_until(cx, 10, |cx| cx.update(|_, cx| setup.read(cx).need.is_some())));
     cx.update(|_, cx| setup.update(cx, |s, cx| s.install(cx)));
@@ -440,6 +440,8 @@ fn the_bar_installs_the_packages_in_the_build_window(cx: &mut gpui::TestAppConte
     let next = pump_until(cx, 10, |cx| cx.update(|_, cx| !matches!(setup.read(cx).need, Some(Need::Packages { .. }))));
     assert!(next, "the packages are there now");
     assert!(repo.join("node_modules/@playwright/test/cli.js").is_file());
+    let said = cx.update(|_, cx| model.read(cx).message.clone());
+    assert_eq!(said, "The packages are installed.", "the status bar says so");
     let _ = std::fs::remove_dir_all(repo);
 }
 
