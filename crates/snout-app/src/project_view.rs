@@ -434,14 +434,6 @@ fn letter_badge(text: &'static str, color: Hsla, p: &Palette) -> AnyElement {
         .into_any_element()
 }
 
-/// "~/dev/shop" for a folder in the home folder (`home`).
-fn short_path(path: &Path, home: &Path) -> String {
-    match path.strip_prefix(home).ok().filter(|_| !home.as_os_str().is_empty()) {
-        Some(rest) => format!("~/{}", rest.display()),
-        None => path.display().to_string(),
-    }
-}
-
 /// What one row draws: its glyph, label, quiet note, tooltip and marks.
 struct Look {
     glyph: AnyElement,
@@ -582,7 +574,7 @@ fn row_look(
             look.label = model.name.clone();
             look.bold = true;
             look.glyph = folder(if module.is_some() { Icon::Module } else { Icon::Folder }, blue);
-            look.note = Some(short_path(&model.root, home));
+            look.note = Some(crate::welcome::tilde(&model.root, home));
             look.path = Some(model.root.clone());
             if let Some(m) = module.map(|i| &model.modules[i]) {
                 if !m.uses.is_empty() {
@@ -729,7 +721,7 @@ fn row_look(
             let jdk = &model.jdks[*i];
             look.label = jdk.label();
             look.glyph = icon(Icon::Jdk, 14., warm).into_any_element();
-            look.note = Some(short_path(&jdk.home, home));
+            look.note = Some(crate::welcome::tilde(&jdk.home, home));
             look.tip = Some(jdk.home.display().to_string());
             look.path = Some(jdk.home.clone());
         }

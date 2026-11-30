@@ -616,7 +616,7 @@ impl Runs {
                         run.dir = Some(dir);
                     }
                 }
-                Err(why) => this.say(why, cx),
+                Err(why) => this.not_started(&dir, why, cx),
             });
         })
         .detach();

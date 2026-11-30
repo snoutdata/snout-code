@@ -364,10 +364,7 @@ impl FileTree {
     /// with where it is beside its name.
     fn root_row(&self, root: &Path, name: String, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let home = self.host.info().home.clone();
-        let place = match root.strip_prefix(&home).ok().filter(|_| !home.as_os_str().is_empty()) {
-            Some(rest) => format!("~/{}", rest.display()),
-            None => root.display().to_string(),
-        };
+        let place = crate::welcome::tilde(root, &home);
         let package = self.packages.contains(root);
         let tip: SharedString = root.display().to_string().into();
         crate::components::list_row_h("file-root", crate::components::RowState::current(false), ROW, p)

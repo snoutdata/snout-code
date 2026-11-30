@@ -19,20 +19,13 @@ use crate::look;
 use crate::model::Model;
 use crate::settings_view::{choice, row, section};
 use crate::theme::{Palette, mix, palette};
+use crate::welcome::tilde;
 
-/// `path` as `~/…` under `home`, else whole.
-fn short(path: &Path, home: &Path) -> String {
-    match path.strip_prefix(home).ok().filter(|_| !home.as_os_str().is_empty()) {
-        Some(rest) => format!("~/{}", rest.display()),
-        None => path.display().to_string(),
-    }
-}
-
-/// `path` inside `dir` when it is there, else as [`short`] has it.
+/// `path` inside `dir` when it is there, else as [`tilde`] has it.
 fn inside(path: &Path, dir: &Path, home: &Path) -> String {
     match path.strip_prefix(dir) {
         Ok(rest) if !rest.as_os_str().is_empty() => rest.display().to_string(),
-        _ => short(path, home),
+        _ => tilde(path, home),
     }
 }
 
@@ -237,7 +230,7 @@ impl ProjectStructureView {
                     .items_center()
                     .gap(px(6.))
                     .child(icon(IconName::FolderOpen, 13., p.fg_dim))
-                    .child(short(root, &home)),
+                    .child(tilde(root, &home)),
                 &p,
             ));
         }
@@ -249,7 +242,7 @@ impl ProjectStructureView {
         if let Some(h) = &self.project.jdk
             && !jdks.iter().any(|j| &j.home == h)
         {
-            choices.push((h.display().to_string(), short(h, &home)));
+            choices.push((h.display().to_string(), tilde(h, &home)));
         }
         let view = cx.entity();
         let set = self.project.jdk.is_some();
@@ -368,7 +361,7 @@ impl ProjectStructureView {
                             .min_w_0()
                             .child(crate::glyphs::icon(Icon::Jdk, 14., p.lanes()[1]))
                             .child(crate::look::text(format!("JDK {v}")))
-                            .child(look::weak(short(h, &home), &p)),
+                            .child(look::weak(tilde(h, &home), &p)),
                         _ => div()
                             .text_color(p.fg_dim)
                             .child(crate::look::text(ts!("structure-not-known-until-the-build-syncs"))),
@@ -590,7 +583,7 @@ impl ProjectStructureView {
                 .items_center()
                 .gap(px(6.))
                 .child(icon(IconName::FolderOpen, 13., p.fg_dim))
-                .child(short(&m.dir, &home)),
+                .child(tilde(&m.dir, &home)),
             &p,
         ));
         if let Some(f) = m.build_file.clone() {
@@ -1170,7 +1163,7 @@ impl ProjectStructureView {
                         ),
                         &p,
                     ))
-                    .child(row(ts!("structure-location"), look::weak(short(&dir, home), &p), &p))
+                    .child(row(ts!("structure-location"), look::weak(tilde(&dir, home), &p), &p))
                     .child(
                         div().flex().justify_end().gap(px(8.)).child(cancel).child(
                             Button::new("structure-jdk-download", IconName::Download)
@@ -1340,7 +1333,7 @@ impl ProjectStructureView {
                                         ))
                                     }),
                             )
-                            .child(look::weak(short(&j.home, &home), &p).text_size(px(12.))),
+                            .child(look::weak(tilde(&j.home, &home), &p).text_size(px(12.))),
                     )
                     .when(*added, |d| {
                         d.child(
@@ -1384,7 +1377,7 @@ impl ProjectStructureView {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(crate::look::text(ts!("structure-no-jdk-there-now"))),
                             )
-                            .child(look::weak(short(h, &home), &p).text_size(px(12.))),
+                            .child(look::weak(tilde(h, &home), &p).text_size(px(12.))),
                     )
                     .child(
                         IconButton::new(
@@ -1422,7 +1415,7 @@ impl ProjectStructureView {
                 div().child(crate::look::text(format!("{} (Java {})", j.version, j.major))),
                 &p,
             ))
-            .child(row(ts!("structure-home"), div().child(short(&j.home, home)), &p))
+            .child(row(ts!("structure-home"), div().child(tilde(&j.home, home)), &p))
             .child(row(
                 ts!("structure-kept-in"),
                 div().child(if added { ts!("structure-your-settings") } else { ts!("structure-found-by-snoutcode") }),
@@ -1607,7 +1600,7 @@ impl ProjectStructureView {
             .child(row(
                 ts!("settings-program"),
                 match &program {
-                    Some(path) => div().child(short(path, &home)),
+                    Some(path) => div().child(tilde(path, &home)),
                     None => div()
                         .text_color(p.fg_dim)
                         .child(crate::look::text(ts!("structure-claude-was-not-found-on-path-or-the"))),

@@ -186,7 +186,13 @@ pub fn install_launch(host: &dyn Host, root: &Path, need: &Need, node: &Node) ->
             Ok(ProcessLaunch {
                 title: ts!("pwsetup-install-packages").into(),
                 program: node.bin.clone(),
-                args: vec![npm.display().to_string(), if ci { "ci" } else { "install" }.into()],
+                // Install scripts in the foreground: the Build window shows them as they run
+                // (Cypress's download of its app), not one silent wait.
+                args: vec![
+                    npm.display().to_string(),
+                    if ci { "ci" } else { "install" }.into(),
+                    "--foreground-scripts".into(),
+                ],
                 cwd: root.to_owned(),
                 env,
                 place: Place::Build,
@@ -248,6 +254,8 @@ pub struct Setup {
     /// The project is not a Node package itself (a Java build with a front end in a
     /// folder): a package's bar waits until one of that package's files is open.
     pub quiet: bool,
+    /// The package whose run did not start: its bar shows though [`Setup::quiet`].
+    pub asked: Option<PathBuf>,
     /// The install the bar offers is `npm ci` (npm, with a `package-lock.json`), not
     /// `install`.
     pub ci: bool,
@@ -276,10 +284,16 @@ impl Setup {
                     this.root = root;
                     this.need = None;
                     this.error = None;
+                    this.asked = None;
                     this.look(cx);
                 }
             }),
             cx.subscribe(&runs, |this, _, e: &RunsEvent, cx| {
+                if let RunsEvent::NotStarted(dir) = e {
+                    this.asked = Some(dir.clone());
+                    this.dismissed = None;
+                    cx.notify();
+                }
                 if let RunsEvent::Ended(id) = e {
                     if this.installing == Some(*id) {
                         this.installed(*id, cx);
@@ -299,6 +313,7 @@ impl Setup {
             summary: None,
             kind: Kind::Plain,
             quiet: false,
+            asked: None,
             ci: false,
             installing: None,
             error: None,

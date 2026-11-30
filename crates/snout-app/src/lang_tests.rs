@@ -661,8 +661,8 @@ fn empty_problems_offer_build_project_in_a_gradle_project(cx: &mut TestAppContex
     assert!(empty_problems_offer_build("problems-gradle", &files, cx), "Build Project compiles it");
 }
 
-/// Whether the stripes of a project with `files` offer the Spring window.
-fn stripes_offer_spring(name: &str, files: &[(&str, &str)], cx: &mut TestAppContext) -> bool {
+/// Whether the stripes of a project with `files` offer the Spring and the Gradle windows.
+fn stripes_offer_java_windows(name: &str, files: &[(&str, &str)], cx: &mut TestAppContext) -> (bool, bool) {
     let repo = crate::tests::demo_repo(name);
     for (file, text) in files {
         std::fs::write(repo.join(file), text).unwrap();
@@ -676,17 +676,22 @@ fn stripes_offer_spring(name: &str, files: &[(&str, &str)], cx: &mut TestAppCont
     cx.run_until_parked();
     assert!(cx.debug_bounds("stripe-problems").is_some(), "the stripes are drawn");
     let spring = cx.debug_bounds("stripe-spring").is_some();
+    let gradle = cx.debug_bounds("stripe-gradle").is_some();
     let _ = std::fs::remove_dir_all(repo);
-    spring
+    (spring, gradle)
 }
 
 #[gpui::test]
-fn a_project_without_java_has_no_spring_window(cx: &mut TestAppContext) {
-    assert!(!stripes_offer_spring("spring-node", &[], cx), "no Spring without Java");
+fn a_project_without_java_has_no_spring_or_gradle_window(cx: &mut TestAppContext) {
+    assert_eq!(stripes_offer_java_windows("spring-node", &[], cx), (false, false), "no Spring or Gradle without Java");
 }
 
 #[gpui::test]
-fn a_gradle_project_has_the_spring_window(cx: &mut TestAppContext) {
+fn a_gradle_project_has_the_spring_and_gradle_windows(cx: &mut TestAppContext) {
     let files = [("build.gradle", "apply plugin: 'java'\n"), ("settings.gradle", "rootProject.name = 'demo'\n")];
-    assert!(stripes_offer_spring("spring-gradle", &files, cx), "its stripe offers Spring");
+    assert_eq!(
+        stripes_offer_java_windows("spring-gradle", &files, cx),
+        (true, true),
+        "its stripe offers Spring and Gradle"
+    );
 }

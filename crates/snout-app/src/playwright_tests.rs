@@ -263,6 +263,39 @@ fn a_project_asking_for_a_node_this_machine_lacks_offers_to_download_it(cx: &mut
     let _ = std::fs::remove_dir_all(repo);
 }
 
+#[gpui::test]
+fn a_cypress_run_that_cannot_start_shows_the_node_and_packages_bars_with_no_file_open(cx: &mut gpui::TestAppContext) {
+    use crate::lang_tests::pump_until;
+    use crate::tests::{open, with_repo};
+    cx.executor().allow_parking();
+    let repo = crate::tests::demo_repo("cy-needs-node");
+    // A nested package, as sp-test-hub has it, asking for a version no one has.
+    write(&repo, "cypress/web/.nvmrc", "v3.1.4\n");
+    write(&repo, "cypress/web/package.json", r#"{ "devDependencies": { "cypress": "^13.0.0" } }"#);
+    let (_model, ws, cx) = open(cx, with_repo(&repo));
+    let (hub, runs) = cx.update(|_, cx| (ws.read(cx).hub.clone(), ws.read(cx).runs.clone()));
+    let setup = cx.update(|_, cx| ws.read(cx).pw_setup.clone());
+    let looked = pump_until(cx, 30, |cx| cx.update(|_, cx| setup.read(cx).need.is_some()));
+    assert!(looked, "its packages are missing");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("playwright-bar").is_none(), "a package folder's bar waits");
+    let dir = repo.join("cypress/web");
+    let run = |cx: &mut gpui::VisualTestContext| {
+        let dir = dir.clone();
+        cx.update(|_, cx| runs.update(cx, |r, cx| r.start_cypress(dir, crate::jstest::Scope::All, false, cx)));
+        pump_until(cx, 30, |cx| cx.update(|_, cx| hub.read(cx).node_prompt.as_ref().is_some_and(|p| !p.dismissed)))
+    };
+    assert!(run(cx), "the run raises the Node bar");
+    let label = cx.update(|_, cx| hub.read(cx).node_prompt.as_ref().unwrap().label.clone());
+    assert_eq!(label, "3.1.4", "the package's Node");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("node-bar").is_some(), "the bar is drawn");
+    assert!(cx.debug_bounds("playwright-bar").is_some(), "and the packages' bar");
+    cx.update(|_, cx| hub.update(cx, |h, cx| h.dismiss_node(cx)));
+    assert!(run(cx), "a run after Not now brings it back");
+    let _ = std::fs::remove_dir_all(repo);
+}
+
 #[test]
 fn browsers_count_as_installed_by_their_revision_folders() {
     let host = snout_host::local();

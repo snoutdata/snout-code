@@ -620,11 +620,13 @@ impl Workspace {
         let setup = self.pw_setup.read(cx);
         let need = setup.shown()?.clone();
         // A front end in a folder of a project that is not a Node package (a Java build's)
-        // says nothing until one of its files is open, or an install of it runs or failed.
+        // says nothing until one of its files is open, a run of it did not start, or an
+        // install of it runs or failed.
         if setup.quiet
             && setup.installing.is_none()
             && setup.error.is_none()
             && let Some(dir) = need.dir()
+            && setup.asked.as_deref() != Some(dir)
             && !self.editors(cx).iter().any(|e| e.read(cx).path.starts_with(dir))
         {
             return None;

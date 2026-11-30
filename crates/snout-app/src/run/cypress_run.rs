@@ -65,7 +65,7 @@ impl Runs {
                         run.browser = browser;
                     }
                 }
-                Err(why) => this.say(why, cx),
+                Err(why) => this.not_started(&dir, why, cx),
             });
         })
         .detach();
@@ -90,9 +90,10 @@ impl Runs {
         let host = crate::host::host(cx);
         let browser = self.cypress_browser();
         let vars = self.cypress_vars(cx);
+        let at = dir.clone();
         let find = cx.background_executor().spawn(async move {
-            let n = project_node(&*host, &dir, &project)?;
-            crate::cypress::open_launch(&*host, &dir, &n, browser, vars)
+            let n = project_node(&*host, &at, &project)?;
+            crate::cypress::open_launch(&*host, &at, &n, browser, vars)
         });
         cx.spawn(async move |this, cx| {
             let found = find.await;
@@ -100,7 +101,7 @@ impl Runs {
                 Ok(launch) => {
                     this.start(Launch::Process(launch), cx);
                 }
-                Err(why) => this.say(why, cx),
+                Err(why) => this.not_started(&dir, why, cx),
             });
         })
         .detach();
@@ -127,9 +128,10 @@ impl Runs {
             Fix::UpdateCypress | Fix::InstallBinary | Fix::InstallRosetta => {
                 let Some(project) = self.model.read(cx).project_root() else { return };
                 let host = crate::host::host(cx);
+                let at = dir.clone();
                 let find = cx.background_executor().spawn(async move {
-                    let n = project_node(&*host, &dir, &project)?;
-                    crate::cypress::fix_launch(&*host, &dir, &project, &n, fix)
+                    let n = project_node(&*host, &at, &project)?;
+                    crate::cypress::fix_launch(&*host, &at, &project, &n, fix)
                 });
                 cx.spawn(async move |this, cx| {
                     let found = find.await;
@@ -139,7 +141,7 @@ impl Runs {
                                 this.cypress_then.insert(id, run);
                             }
                         }
-                        Err(why) => this.say(why, cx),
+                        Err(why) => this.not_started(&dir, why, cx),
                     });
                 })
                 .detach();

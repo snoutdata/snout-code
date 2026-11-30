@@ -190,9 +190,10 @@ impl Palette {
         if self.tinted { self.accent } else { self.ok }
     }
 
-    /// The tab in front: a whisper of the accent in the coloured themes.
+    /// The tab in front: a wash of the accent in the coloured themes, of the text in Classic,
+    /// enough to tell it from the others at a glance.
     pub fn tab_selected(&self) -> Hsla {
-        if self.tinted { mix(self.accent, 0.07, self.panel) } else { self.ground }
+        if self.tinted { mix(self.accent, 0.14, self.panel) } else { mix(self.fg, 0.07, self.ground) }
     }
 
     /// Where the title bar's wash starts, on its left: the accent, faintly. `None` in Classic.
