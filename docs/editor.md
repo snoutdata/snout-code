@@ -149,9 +149,9 @@ Navigate ▸ Back (⌥⌘←) returns to where the caret was before the last jum
 
 ## Go to Symbol
 
-Symbols come from the Java engine, so these work for the Java files of a Gradle build.
+Symbols come from the language servers: the Java engine for the Java files of a Gradle build, and the TypeScript server for TypeScript and JavaScript (once a file of the project is open, as its server starts with it). See [TypeScript and JavaScript](typescript.md#finding-classes-and-symbols).
 
-- **Go to Class** (⌥⌘O, Navigate ▸ Go to Class…): classes of the project, its libraries and the JDK, by name. See [Java](java.md#go-to-class).
+- **Go to Class** (⌥⌘O, Navigate ▸ Go to Class…): classes of the project, its libraries and the JDK, by name; in TypeScript, the project's classes, interfaces and enums. See [Java](java.md#go-to-class).
 - **Go to Symbol in Workspace** (⌘T, Navigate ▸ Go to Symbol in Workspace…): classes, methods and fields of the whole project, by name.
 - **Go to Symbol in File** (⇧⌘O in an editor, Navigate ▸ Go to Symbol in File…): the symbols of the file in front.
 - **File Structure** (⌘F12 in an editor, Navigate ▸ File Structure…) and the **Structure** window (⌘7) show the file's symbols as a tree. See [Java](java.md#the-structure-of-a-file).

@@ -11,6 +11,7 @@ pub mod java;
 pub mod js_debug;
 pub mod node;
 pub mod panels;
+pub mod prettier;
 pub mod problems;
 pub mod providers;
 pub mod remote_engine;

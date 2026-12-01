@@ -230,6 +230,8 @@ pub fn language_for(path: &Path) -> &'static str {
         "tsx" => "tsx",
         "js" | "mjs" | "cjs" | "jsx" => "javascript",
         "json" | "jsonc" => "json",
+        // SCSS and Less read well enough with the CSS grammar: rules, properties, values.
+        "css" | "scss" | "less" => "css",
         // A POM and other XML: the HTML grammar reads its tags, attributes and comments.
         "xml" | "pom" | "xsd" | "html" | "htm" => "html",
         // A class file of a library, shown as the source the server gives.
@@ -371,6 +373,8 @@ pub struct EditorPanel {
     pub hint: Option<String>,
     _hint: Option<Task<()>>,
     _refactor: Option<Task<()>>,
+    /// Prettier reformatting the file.
+    _format: Option<Task<()>>,
     /// A class file of a library (`jdt://`), shown read only.
     pub class_file: Option<(lsp_types::Uri, PathBuf)>,
     /// A change Claude proposes, under review, and the ones waiting after it.
@@ -477,6 +481,8 @@ pub struct EditorPanel {
     after_load: Vec<Box<dyn FnOnce(&mut Self, &mut Window, &mut Context<Self>)>>,
     /// The Gradle build the file belongs to, as the host showed it when the file was read.
     pub(crate) build_root: Option<PathBuf>,
+    /// The Angular workspace a TypeScript or HTML file lies in, found when it was read.
+    pub(crate) angular_root: Option<PathBuf>,
     /// The file was there when last read (a new file Claude proposes is not).
     on_disk: bool,
     /// A look at the file on the host is under way.
@@ -613,6 +619,7 @@ impl EditorPanel {
             hint: None,
             _hint: None,
             _refactor: None,
+            _format: None,
             class_file: None,
             review: None,
             queue: VecDeque::new(),
@@ -671,6 +678,7 @@ impl EditorPanel {
             pending_sync: None,
             after_load: Vec::new(),
             build_root: None,
+            angular_root: None,
             on_disk: false,
             checking: false,
             close_if_gone: false,
@@ -722,6 +730,8 @@ impl EditorPanel {
         let served = language_for(&path) == "java"
             || crate::spring::is_config_file(&path)
             || crate::lang::typescript::language_id(&path).is_some()
+            || crate::lang::typescript::is_html(&path)
+            || crate::lang::typescript::css_language_id(&path).is_some()
             || crate::lang::scala::is_scala(&path);
         let read = cx.background_executor().spawn(async move { Loaded::read(&*host, &path, project, served) });
         self._load = Some(cx.spawn_in(window, async move |this, cx| {
@@ -766,6 +776,7 @@ impl EditorPanel {
         self.root = loaded.root;
         self.disk = loaded.disk;
         self.build_root = loaded.build;
+        self.angular_root = loaded.angular;
         self.saved = text;
         self.dirty = false;
         self.conflict = false;
@@ -1094,9 +1105,19 @@ impl EditorPanel {
     }
 
     pub fn toggle_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(prefix) = editing::comment_prefix(language_for(&self.path)) else { return };
         let (text, sel) = self.text_and_selection(cx);
-        self.apply(editing::toggle_comment(&text, sel, prefix), window, cx);
+        let ext = self.path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+        let edit = match language_for(&self.path) {
+            // SCSS and Less have line comments; plain CSS only `/* */`.
+            "css" if ext == "scss" || ext == "less" => editing::toggle_comment(&text, sel, "//"),
+            "css" => editing::toggle_block_comment(&text, sel, "/*", "*/"),
+            "html" => editing::toggle_block_comment(&text, sel, "<!--", "-->"),
+            language => {
+                let Some(prefix) = editing::comment_prefix(language) else { return };
+                editing::toggle_comment(&text, sel, prefix)
+            }
+        };
+        self.apply(edit, window, cx);
     }
 
     pub fn duplicate_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1509,6 +1530,8 @@ struct Loaded {
     disk: Option<(SystemTime, u64)>,
     /// The Gradle build it belongs to (within `project`), for a file a server may serve.
     build: Option<PathBuf>,
+    /// The Angular workspace of a TypeScript or HTML file.
+    angular: Option<PathBuf>,
 }
 
 impl Loaded {
@@ -1516,13 +1539,19 @@ impl Loaded {
         let text = host.read_to_string(path);
         let root = path.ancestors().skip(1).find(|d| host.exists(&d.join(".git"))).map(Path::to_owned);
         let disk = disk_stamp(host, path);
-        // The build of a Java file; the TypeScript project of a TypeScript or JavaScript file.
-        let build = if crate::lang::typescript::language_id(path).is_some() {
+        // The build of a Java file; the TypeScript project of a TypeScript, JavaScript,
+        // HTML or style file, and the Angular workspace it lies in.
+        let web = crate::lang::typescript::language_id(path).is_some()
+            || crate::lang::typescript::is_html(path)
+            || crate::lang::typescript::css_language_id(path).is_some();
+        let build = if web {
             served.then(|| crate::lang::typescript::project_root(host, path, project.as_deref())).flatten()
         } else {
             served.then(|| crate::lang::java::gradle_root(host, path, project.as_deref())).flatten()
         };
-        Loaded { path: path.to_owned(), text, root, disk, build }
+        let angular =
+            (served && web).then(|| crate::lang::typescript::angular_root(host, path, project.as_deref())).flatten();
+        Loaded { path: path.to_owned(), text, root, disk, build, angular }
     }
 }
 
@@ -1678,8 +1707,8 @@ impl Render for EditorPanel {
             .when(self.lang.is_some(), |d| {
                 d.on_action(cx.listener(|this, _: &FindReferences, _, cx| this.find_references(cx)))
                     .on_action(cx.listener(|this, _: &RenameSymbol, w, cx| this.start_rename(w, cx)))
-                    .on_action(cx.listener(|this, _: &FormatDocument, _, cx| this.format_document(cx)))
-                    .on_action(cx.listener(|this, _: &FormatSelection, _, cx| this.format_selection(cx)))
+                    .on_action(cx.listener(|this, _: &FormatDocument, w, cx| this.format_document(w, cx)))
+                    .on_action(cx.listener(|this, _: &FormatSelection, w, cx| this.format_selection(w, cx)))
                     .on_action(cx.listener(|this, _: &OrganizeImports, _, cx| this.organize_imports(cx)))
                     .on_action(cx.listener(|this, _: &ShowSignature, _, cx| this.ask_signature(cx)))
                     .on_action(cx.listener(|this, _: &CancelRename, w, cx| this.cancel_rename(w, cx)))

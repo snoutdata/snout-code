@@ -325,19 +325,27 @@ fn find_symbol(ws: &mut Workspace, a: &Value, reply: Reply, _: &mut Window, cx: 
         return reply.error(TOOL_ERROR, "No project is open", None);
     };
     let hub = ws.hub.read(cx);
-    let Some(root) = hub.engine_root(&project) else {
+    let root = hub.engine_root(&project).unwrap_or(project);
+    if !hub.answers_project(&root) {
         return reply.error(TOOL_ERROR, "The language engine is not running for this project yet", None);
-    };
-    let call = hub.request(&root, "workspace/symbol", json!({ "query": query }));
+    }
+    let calls = hub.project_requests(&root, "workspace/symbol", &json!({ "query": query }));
     let home = crate::host::host(cx).info().home.clone();
     cx.background_executor()
         .spawn(async move {
-            match call.await {
+            let mut found = Vec::new();
+            let mut failed = None;
+            for call in calls {
+                match call.await {
+                    Ok(Value::Array(more)) => found.extend(more),
+                    Ok(_) => {}
+                    Err(e) => failed = Some(e),
+                }
+            }
+            match failed.filter(|_| found.is_empty()).map_or(Ok(found), Err) {
                 Ok(v) => {
                     let symbols: Vec<Value> = v
-                        .as_array()
-                        .into_iter()
-                        .flatten()
+                        .iter()
                         .take(MAX_RESULTS)
                         .map(|s| {
                             let l = &s["location"];

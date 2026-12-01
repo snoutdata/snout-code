@@ -99,6 +99,66 @@ pub fn toggle_comment(text: &str, sel: Range<usize>, prefix: &str) -> Edit {
     Edit { range: block, text: out, select }
 }
 
+/// Comment each selected line out between `open` and `close` (`<!--` and `-->` in HTML), or
+/// back in when they all are.
+pub fn toggle_block_comment(text: &str, sel: Range<usize>, open: &str, close: &str) -> Edit {
+    let ls = lines(text);
+    let rows = touched(&ls, &sel);
+    let block = ls[rows.start].start..ls[rows.end - 1].end;
+    let filled: Vec<&Range<usize>> = ls[rows].iter().filter(|l| !content(text, l).trim().is_empty()).collect();
+    let wrapped = |c: &str| {
+        let c = c.trim();
+        c.len() >= open.len() + close.len() && c.starts_with(open) && c.ends_with(close)
+    };
+    let commented = !filled.is_empty() && filled.iter().all(|l| wrapped(content(text, l)));
+    let (opening, closing) = (format!("{open} "), format!(" {close}"));
+    // Each change: where in the text, the bytes it takes out, what it puts in, and whether
+    // a caret right at it goes after what it puts in.
+    let mut changes: Vec<(usize, usize, &str, bool)> = Vec::new();
+    for l in filled {
+        let c = content(text, l);
+        let lead = c.len() - c.trim_start().len();
+        let end = c.trim_end().len();
+        if commented {
+            let inner = &c[lead + open.len()..end - close.len()];
+            let a = inner.starts_with(' ') as usize;
+            let b = (inner.len() > a && inner.ends_with(' ')) as usize;
+            changes.push((l.start + lead, open.len() + a, "", true));
+            changes.push((l.start + end - close.len() - b, close.len() + b, "", false));
+        } else {
+            changes.push((l.start + lead, 0, &opening, true));
+            changes.push((l.start + end, 0, &closing, false));
+        }
+    }
+    let mut out = String::with_capacity(block.len() + changes.len() * closing.len());
+    let mut from = block.start;
+    for &(at, removed, put, _) in &changes {
+        out.push_str(&text[from..at]);
+        out.push_str(put);
+        from = at + removed;
+    }
+    out.push_str(&text[from..block.end]);
+    let map = |pos: usize| {
+        let mut moved: isize = 0;
+        for &(at, removed, put, after) in &changes {
+            if pos >= at + removed && (removed > 0 || pos > at || after) {
+                moved += put.len() as isize - removed as isize;
+            } else if pos > at && pos < at + removed {
+                // Inside a removed marker: to where it began.
+                moved += at as isize - pos as isize;
+            }
+        }
+        (pos as isize + moved) as usize
+    };
+    let select = if sel.is_empty() {
+        let at = map(sel.start);
+        at..at
+    } else {
+        map(sel.start)..map(sel.end)
+    };
+    Edit { range: block, text: out, select }
+}
+
 /// Copy the selection after itself (selecting the copy), or the caret's lines below them.
 pub fn duplicate(text: &str, sel: Range<usize>) -> Edit {
     if !sel.is_empty() {
@@ -243,6 +303,29 @@ mod tests {
         let at = text.find("x;").unwrap();
         let e = toggle_comment(text, at..at, "//");
         assert_eq!(&apply(text, &e)[e.select.start..e.select.start + 2], "x;");
+    }
+
+    #[test]
+    fn markup_and_styles_comment_each_line_between_markers() {
+        let text = "<div>\n    <span>{{ name }}</span>\n\n    <b>x</b>\n</div>\n";
+        let start = text.find("<span>").unwrap();
+        let end = text.find("x</b>").unwrap();
+        let e = toggle_block_comment(text, start..end, "<!--", "-->");
+        let out = apply(text, &e);
+        assert_eq!(out, "<div>\n    <!-- <span>{{ name }}</span> -->\n\n    <!-- <b>x</b> -->\n</div>\n");
+        let back = toggle_block_comment(&out, e.select.clone(), "<!--", "-->");
+        assert_eq!(apply(&out, &back), text);
+        // A caret stays on its character, and one at the end of the line stays before the marker.
+        let at = text.find("name").unwrap();
+        let e = toggle_block_comment(text, at..at, "<!--", "-->");
+        assert_eq!(&apply(text, &e)[e.select.start..e.select.start + 4], "name");
+        let at = text.find("</span>").unwrap() + 7;
+        let e = toggle_block_comment(text, at..at, "<!--", "-->");
+        assert_eq!(&apply(text, &e)[e.select.start..e.select.start + 4], " -->");
+        let css = "a {\n  color: red;\n}\n";
+        let at = css.find("color").unwrap();
+        let e = toggle_block_comment(css, at..at, "/*", "*/");
+        assert_eq!(apply(css, &e), "a {\n  /* color: red; */\n}\n");
     }
 
     #[test]

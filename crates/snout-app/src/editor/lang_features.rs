@@ -33,18 +33,31 @@ impl EditorPanel {
             return;
         }
         let ts = crate::lang::typescript::language_id(&self.path).is_some();
+        let html = crate::lang::typescript::is_html(&self.path);
+        let css = crate::lang::typescript::css_language_id(&self.path).is_some();
         let scala = crate::lang::scala::is_scala(&self.path);
-        let served = ts || scala || language_for(&self.path) == "java" || crate::spring::is_config_file(&self.path);
+        let served = ts
+            || html
+            || css
+            || scala
+            || language_for(&self.path) == "java"
+            || crate::spring::is_config_file(&self.path);
         if self.class_file.is_some() || !served {
             return;
         }
         let Some(hub) = crate::lang::hub(cx) else { return };
         let weak = cx.weak_entity();
         let rope = self.state.read(cx).text().clone();
-        let (path, build) = (self.path.clone(), self.build_root.clone());
+        let (path, build, angular) = (self.path.clone(), self.build_root.clone(), self.angular_root.clone());
         let opened = if ts {
             let Some(root) = build else { return };
-            hub.update(cx, |h, cx| h.open_ts_doc(&weak, &path, &root, rope, cx))
+            hub.update(cx, |h, cx| h.open_ts_doc(&weak, &path, &root, angular.as_deref(), rope, cx))
+        } else if html {
+            let Some(root) = build else { return };
+            hub.update(cx, |h, cx| h.open_html_doc(&weak, &path, &root, angular.as_deref(), rope, cx))
+        } else if css {
+            let Some(root) = build else { return };
+            hub.update(cx, |h, cx| h.open_css_doc(&weak, &path, &root, rope, cx))
         } else if scala {
             hub.update(cx, |h, cx| h.open_scala_doc(&weak, &path, build, rope, cx))
         } else {
@@ -393,8 +406,65 @@ impl EditorPanel {
         .detach();
     }
 
-    /// ⇧⌥F: the server's formatting of the whole file.
-    pub fn format_document(&mut self, cx: &mut Context<Self>) {
+    /// ⇧⌥F: the whole file formatted by the project's Prettier, when it uses Prettier, else
+    /// by its language server.
+    pub fn format_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.reformat(None, window, cx);
+    }
+
+    /// Reformat with the project's Prettier (`range`: the statements it touches), else
+    /// with the language server.
+    fn reformat(&mut self, range: Option<std::ops::Range<usize>>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.class_file.is_some() || self.path.as_os_str().is_empty() {
+            return;
+        }
+        let host = crate::host::host(cx);
+        let hub = crate::lang::hub(cx);
+        let project = hub.as_ref().and_then(|h| h.read(cx).model.read(cx).project_root());
+        let near = hub.as_ref().and_then(|h| h.read(cx).node_near(&self.path));
+        let (path, text, revision) = (self.path.clone(), self.state.read(cx).text().to_string(), self.revision);
+        let span = range.clone();
+        let run = cx.background_executor().spawn(async move {
+            let prettier = crate::lang::prettier::find(&*host, &path, project.as_deref())?;
+            let node = near.or_else(|| {
+                let wanted = crate::lang::node::wanted(&*host, &prettier.root, project.as_deref());
+                let all = crate::lang::node::discover(&*host);
+                crate::lang::node::choose(&wanted, &all).map(|n| n.bin.clone())
+            });
+            let Some(node) = node else { return Some(Err(String::new())) };
+            Some(crate::lang::prettier::format(&*host, &node, &prettier, &path, &text, span).map(|f| (f, text)))
+        });
+        self._format = Some(cx.spawn_in(window, async move |this, cx| {
+            let done = run.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                use crate::lang::prettier::Formatted;
+                match done {
+                    // No Prettier: the language server formats.
+                    None => match range {
+                        None => this.server_format_document(cx),
+                        Some(_) => this.server_format_selection(cx),
+                    },
+                    Some(Err(e)) if e.is_empty() => this.show_hint(ts!("editor-prettier-needs-node"), cx),
+                    Some(Err(e)) => this.show_hint(t!("editor-prettier-could-not-format", reason = e), cx),
+                    Some(Ok((Formatted::Skipped, _))) => this.show_hint(ts!("editor-prettier-skips-this-file"), cx),
+                    Some(Ok((Formatted::Text(after), before))) => {
+                        // The text changed meanwhile: what Prettier made is of text that is gone.
+                        if this.revision != revision {
+                            return;
+                        }
+                        if let Some((r, new_text)) = crate::lang::prettier::change(&before, &after) {
+                            let rope = this.state.read(cx).text().clone();
+                            let edit = TextEdit { range: text::range_to_lsp(&rope, &r), new_text };
+                            this.apply_lsp_edits(&[edit], window, cx);
+                        }
+                    }
+                }
+            });
+        }));
+    }
+
+    /// The language server's formatting of the whole file.
+    fn server_format_document(&mut self, cx: &mut Context<Self>) {
         let Some(link) = self.lang.clone() else { return };
         let rope = self.state.read(cx).text().clone();
         let params = json!({
@@ -413,16 +483,21 @@ impl EditorPanel {
         .detach();
     }
 
-    /// ⌥⌘L: the server's formatting of the lines selected, or of the whole file when
-    /// nothing is selected.
-    pub fn format_selection(&mut self, cx: &mut Context<Self>) {
+    /// ⌥⌘L: the lines selected reformatted, or the whole file when nothing is selected.
+    pub fn format_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let selection = self.state.read(cx).selected_range();
+        self.reformat((!selection.is_empty()).then_some(selection), window, cx);
+    }
+
+    /// The language server's formatting of the lines selected.
+    fn server_format_selection(&mut self, cx: &mut Context<Self>) {
         let Some(link) = self.lang.clone() else { return };
         let (rope, selection) = {
             let s = self.state.read(cx);
             (s.text().clone(), s.selected_range())
         };
         if selection.is_empty() {
-            return self.format_document(cx);
+            return self.server_format_document(cx);
         }
         let params = json!({
             "textDocument": { "uri": link.uri.as_str() },

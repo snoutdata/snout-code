@@ -42,6 +42,14 @@ pub fn library_of(uri: &Uri) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// The folder of the file `uri`, from `root` when it lies inside.
+fn folder_of(uri: &Uri, root: &Path) -> String {
+    let Some(dir) = snout_lang::uri::to_path(uri).and_then(|p| p.parent().map(Path::to_owned)) else {
+        return String::new();
+    };
+    dir.strip_prefix(root).unwrap_or(&dir).to_string_lossy().into_owned()
+}
+
 fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -88,6 +96,8 @@ pub fn rank(found: Vec<SymbolInformation>, typed: &str, root: &Path) -> Vec<Item
             let detail = match place {
                 Some(lib) if package.is_empty() => lib,
                 Some(lib) => format!("{package}  {lib}"),
+                // A TypeScript class has no package: its folder tells it apart.
+                None if package.is_empty() => folder_of(&s.location.uri, root),
                 None => package,
             };
             Item {
@@ -102,21 +112,18 @@ pub fn rank(found: Vec<SymbolInformation>, typed: &str, root: &Path) -> Vec<Item
         .collect()
 }
 
-/// The classes of the build at `root` that match what is typed, from its engine (and the
-/// Scala ones, from the builds' Metals).
+/// The classes of the build at `root` that match what is typed, from its engine, the
+/// builds' Metals and the TypeScript servers.
 pub fn source(hub: Entity<LangHub>, root: PathBuf) -> SymbolSource {
     Rc::new(move |typed: String, cx: &mut App| {
         if typed.trim().is_empty() {
             return Task::ready(Vec::new());
         }
-        use futures::FutureExt as _;
         let calls: Vec<_> = queries(&typed)
             .into_iter()
             .flat_map(|q| {
                 let params = json!({ "query": q });
-                let h = hub.read(cx);
-                let java = h.request(&root, "workspace/symbol", params.clone()).boxed();
-                std::iter::once(java).chain(h.scala_requests("workspace/symbol", &params))
+                hub.read(cx).project_requests(&root, "workspace/symbol", &params)
             })
             .collect();
         let root = root.clone();
@@ -180,6 +187,13 @@ mod tests {
         );
         let names: Vec<&str> = rows.iter().map(|r| r.detail.as_deref().unwrap_or_default()).collect();
         assert_eq!(names, ["demo.shop", "java.awt  java.desktop", "demo.shop"]);
+        // A TypeScript class says its folder.
+        let rows = rank(
+            vec![info("CartComponent", SymbolKind::CLASS, "", "file:///w/src/app/cart/cart.component.ts")],
+            "cart",
+            Path::new("/w"),
+        );
+        assert_eq!(rows[0].detail.as_deref(), Some("src/app/cart"));
         assert_eq!(
             library_of(&Uri::from_str("jdt://contents/guava-33.0.jar/com.google/X.class").unwrap()).as_deref(),
             Some("guava-33.0.jar")

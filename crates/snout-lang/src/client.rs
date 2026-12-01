@@ -51,6 +51,9 @@ struct Inner {
     child: Mutex<Box<dyn Process>>,
     alive: AtomicBool,
     pid: u32,
+    /// What `workspace/configuration` is answered from, by section; null for each item
+    /// when not set.
+    settings: Mutex<Option<Value>>,
 }
 
 impl Inner {
@@ -105,6 +108,7 @@ impl Client {
             child: Mutex::new(child),
             alive: AtomicBool::new(true),
             pid,
+            settings: Mutex::new(None),
         });
 
         // Writer: one thread owns stdin, so messages never interleave.
@@ -152,6 +156,12 @@ impl Client {
         })?;
 
         Ok((Client { inner }, events))
+    }
+
+    /// Answer the server's `workspace/configuration` from `settings` (by section, as
+    /// `{ "typescript": { … } }`) instead of with nulls.
+    pub fn set_settings(&self, settings: Value) {
+        *self.inner.settings.lock().unwrap() = Some(settings);
     }
 
     /// The server process's id.
@@ -264,13 +274,31 @@ impl Client {
     }
 }
 
+/// The value of `section` (`typescript.inlayHints`) in `all`; null when it has none.
+fn section_of(all: &Value, section: &str) -> Value {
+    let mut at = all;
+    for part in section.split('.').filter(|p| !p.is_empty()) {
+        match at.get(part) {
+            Some(v) => at = v,
+            None => return Value::Null,
+        }
+    }
+    at.clone()
+}
+
 /// Answers for the requests every client answers alike; `None` for the rest.
-fn standard_answer(method: &str, params: &Value) -> Option<Value> {
+fn standard_answer(method: &str, params: &Value, settings: Option<&Value>) -> Option<Value> {
     match method {
-        // Settings come with `initialize`; each item asked for gets null.
+        // Each item asked for gets its section of the settings set (all of them, for an
+        // item without one), or null.
         "workspace/configuration" => {
-            let n = params.get("items").and_then(Value::as_array).map_or(0, Vec::len);
-            Some(Value::Array(vec![Value::Null; n]))
+            let items = params.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+            let answer = |item: &Value| match (settings, item.get("section").and_then(Value::as_str)) {
+                (None, _) => Value::Null,
+                (Some(all), Some(section)) => section_of(all, section),
+                (Some(all), None) => all.clone(),
+            };
+            Some(Value::Array(items.iter().map(answer).collect()))
         }
         "window/workDoneProgress/create" | "client/registerCapability" | "client/unregisterCapability" => {
             Some(Value::Null)
@@ -294,7 +322,8 @@ fn dispatch(inner: &Inner, message: Value, events: &async_channel::Sender<Server
         }
         (Some(method), Some(id)) => {
             let params = message.get("params").cloned().unwrap_or(Value::Null);
-            if let Some(answer) = standard_answer(&method, &params) {
+            let settings = inner.settings.lock().unwrap().clone();
+            if let Some(answer) = standard_answer(&method, &params, settings.as_ref()) {
                 if let Some(tx) = inner.out.lock().unwrap().as_ref() {
                     let _ = tx.send(json!({ "jsonrpc": "2.0", "id": id, "result": answer }));
                 }
@@ -383,6 +412,14 @@ mod tests {
         assert!(
             !seen.iter().any(|m| matches!(m, ServerMessage::Request { .. })),
             "workspace/configuration is answered here"
+        );
+        let asked = json!({ "items": [{ "section": "css.lint" }, { "section": "scss" }, {}] });
+        assert_eq!(standard_answer("workspace/configuration", &asked, None), Some(json!([null, null, null])));
+        let all = json!({ "css": { "lint": { "a": 1 } } });
+        assert_eq!(
+            standard_answer("workspace/configuration", &asked, Some(&all)),
+            Some(json!([{ "a": 1 }, null, all])),
+            "by section, once set"
         );
         client.shutdown_blocking(Duration::from_secs(2));
         assert!(!client.is_alive());

@@ -253,6 +253,9 @@ pub(super) struct Doc {
     pub(super) language: &'static str,
     /// The kind of server it goes to.
     pub(super) kind: DocKind,
+    /// A TypeScript file of an Angular workspace: that workspace's folder, whose Angular
+    /// server has the file open too.
+    pub(super) ng: Option<PathBuf>,
 }
 
 /// The servers a document can go to.
@@ -264,6 +267,12 @@ pub enum DocKind {
     Ts,
     /// A Metals (of [`LangHub::scala`]).
     Scala,
+    /// An Angular server (of [`LangHub::ng`]): a template.
+    Ng,
+    /// An HTML server (of [`LangHub::html`]).
+    Html,
+    /// A CSS server (of [`LangHub::css`]): CSS, SCSS and Less.
+    Css,
 }
 
 /// The bar asking to download a JDK, and how the download goes.
@@ -307,6 +316,18 @@ pub struct LangHub {
     pub ts: HashMap<PathBuf, super::typescript::TsServer>,
     /// Where vtsls is installed, when not SnoutCode's data folder (tests).
     pub ts_install_dir: Option<PathBuf>,
+    /// The Angular servers, one per Angular workspace, by its folder.
+    pub ng: HashMap<PathBuf, super::typescript::TsServer>,
+    /// Where the Angular servers are installed (a folder per release), when not SnoutCode's
+    /// data folder (tests).
+    pub ng_install_dir: Option<PathBuf>,
+    /// The HTML servers, one per project with HTML files outside Angular, by its folder.
+    pub html: HashMap<PathBuf, super::typescript::TsServer>,
+    /// Where the HTML server is installed, when not SnoutCode's data folder (tests). The
+    /// CSS server comes in the same package.
+    pub html_install_dir: Option<PathBuf>,
+    /// The CSS servers, one per project with style sheets open, by its folder.
+    pub css: HashMap<PathBuf, super::typescript::TsServer>,
     /// The Scala servers (Metals), one per Gradle build with Scala, by its folder.
     pub scala: HashMap<PathBuf, super::scala::ScalaServer>,
     /// Where Metals is fetched to, when not SnoutCode's data folder (tests).
@@ -386,6 +407,11 @@ impl LangHub {
             servers: HashMap::new(),
             ts: HashMap::new(),
             ts_install_dir: None,
+            ng: HashMap::new(),
+            ng_install_dir: None,
+            html: HashMap::new(),
+            html_install_dir: None,
+            css: HashMap::new(),
             scala: HashMap::new(),
             scala_install_dir: None,
             node_prompt: None,
@@ -505,14 +531,24 @@ impl LangHub {
     /// jdtls and Gradle daemons, and forget what they said.
     fn keep_project_servers(&mut self, cx: &mut Context<Self>) {
         let keep = |root: &Path, project: &Option<PathBuf>| project.as_deref().is_some_and(|p| root.starts_with(p));
-        let gone_ts: Vec<PathBuf> = self.ts.keys().filter(|r| !keep(r, &self.project)).cloned().collect();
-        for root in &gone_ts {
-            self.stop_ts_server(root);
-        }
-        if !gone_ts.is_empty() {
-            self.docs.retain(|_, d| !(d.kind == DocKind::Ts && gone_ts.contains(&d.root)));
-            cx.emit(HubEvent::Changed);
-            cx.notify();
+        use super::typescript::Flavor;
+        for flavor in [Flavor::Ts, Flavor::Angular, Flavor::Html, Flavor::Css] {
+            let gone: Vec<PathBuf> =
+                self.node_servers(flavor).keys().filter(|r| !keep(r, &self.project)).cloned().collect();
+            for root in &gone {
+                self.stop_node_server(flavor, root);
+            }
+            if !gone.is_empty() {
+                let kind = flavor.doc_kind();
+                self.docs.retain(|_, d| !(d.kind == kind && gone.contains(&d.root)));
+                for d in self.docs.values_mut() {
+                    if d.ng.as_ref().is_some_and(|r| gone.contains(r)) {
+                        d.ng = None;
+                    }
+                }
+                cx.emit(HubEvent::Changed);
+                cx.notify();
+            }
         }
         let gone_scala: Vec<PathBuf> = self.scala.keys().filter(|r| !keep(r, &self.project)).cloned().collect();
         for root in &gone_scala {
@@ -1099,6 +1135,9 @@ impl LangHub {
             DocKind::Java => self.servers.get(root).and_then(|s| s.client.clone()),
             DocKind::Ts => self.ts.get(root).and_then(|s| s.client.clone()),
             DocKind::Scala => self.scala.get(root).and_then(|s| s.client.clone()),
+            DocKind::Ng => self.ng.get(root).and_then(|s| s.client.clone()),
+            DocKind::Html => self.html.get(root).and_then(|s| s.client.clone()),
+            DocKind::Css => self.css.get(root).and_then(|s| s.client.clone()),
         };
         if let Some(client) = client {
             client.respond(id, Ok(json!({ "applied": applied })));
@@ -1152,7 +1191,7 @@ impl LangHub {
 
     /// The process ids of the running engines.
     pub fn server_pids(&self) -> Vec<u32> {
-        let ts = self.ts.values().filter_map(|s| s.client.as_ref().map(Client::pid));
+        let ts = self.all_node_servers().filter_map(|s| s.client.as_ref().map(Client::pid));
         let scala = self.scala.values().filter_map(|s| s.client.as_ref().map(Client::pid));
         self.servers.values().filter_map(|s| s.client.as_ref().map(Client::pid)).chain(ts).chain(scala).collect()
     }
@@ -1163,13 +1202,22 @@ impl LangHub {
         for s in self.servers.values_mut() {
             s.stopped = true;
         }
-        for s in self.ts.values_mut() {
+        for s in
+            self.ts.values_mut().chain(self.ng.values_mut()).chain(self.html.values_mut()).chain(self.css.values_mut())
+        {
             s.stopped = true;
         }
         for s in self.scala.values_mut() {
             s.stopped = true;
         }
-        let ts: Vec<Client> = self.ts.values_mut().filter_map(|s| s.client.take()).collect();
+        let ts: Vec<Client> = self
+            .ts
+            .values_mut()
+            .chain(self.ng.values_mut())
+            .chain(self.html.values_mut())
+            .chain(self.css.values_mut())
+            .filter_map(|s| s.client.take())
+            .collect();
         let scala: Vec<Client> = self.scala.values_mut().filter_map(|s| s.client.take()).collect();
         let clients: Vec<Client> =
             self.servers.values_mut().filter_map(|s| s.client.take()).chain(ts).chain(scala).collect();
@@ -1232,6 +1280,7 @@ impl LangHub {
                 virtual_doc: false,
                 language,
                 kind: DocKind::Java,
+                ng: None,
             },
         );
         Some((uri, root, Vec::new()))
@@ -1248,6 +1297,7 @@ impl LangHub {
             virtual_doc: true,
             language: "java",
             kind: DocKind::Java,
+            ng: None,
         });
         if let Some(doc) = self.docs.get_mut(&uri_key(uri)) {
             doc.editors.push(editor.clone());
@@ -1266,21 +1316,19 @@ impl LangHub {
         doc.text = now.clone();
         doc.version += 1;
         let doc = &self.docs[&uri_key(uri)];
-        if let Some(client) = self.doc_client(doc) {
-            client.notify_raw(
-                "textDocument/didChange",
-                json!({
-                    "textDocument": { "uri": doc.uri.as_str(), "version": doc.version },
-                    "contentChanges": [{ "range": lsp_range, "text": new_text }]
-                }),
-            );
+        let change = json!({
+            "textDocument": { "uri": doc.uri.as_str(), "version": doc.version },
+            "contentChanges": [{ "range": lsp_range, "text": new_text }]
+        });
+        for client in self.doc_clients(doc) {
+            client.notify_raw("textDocument/didChange", change.clone());
         }
         Some((range, new_text))
     }
 
     pub fn saved(&mut self, uri: &Uri) {
         let Some(doc) = self.docs.get(&uri_key(uri)) else { return };
-        if let Some(client) = self.doc_client(doc) {
+        for client in self.doc_clients(doc) {
             client.notify_raw("textDocument/didSave", json!({ "textDocument": { "uri": uri.as_str() } }));
         }
     }
@@ -1294,10 +1342,10 @@ impl LangHub {
             return;
         }
         let doc = self.docs.remove(&key).expect("present");
-        if !doc.virtual_doc
-            && let Some(client) = self.doc_client(&doc)
-        {
-            client.notify_raw("textDocument/didClose", json!({ "textDocument": { "uri": uri.as_str() } }));
+        if !doc.virtual_doc {
+            for client in self.doc_clients(&doc) {
+                client.notify_raw("textDocument/didClose", json!({ "textDocument": { "uri": uri.as_str() } }));
+            }
         }
     }
 
@@ -1325,12 +1373,15 @@ impl LangHub {
     /// The diagnostics of one document.
     pub fn diagnostics_of(&self, uri: &Uri) -> Vec<Diagnostic> {
         let key = uri_key(uri);
-        let ts = self.ts.values().map(|s| &s.diagnostics);
+        // A component's file has its TypeScript server's and its Angular server's.
+        let node = self.node_diagnostics(&key);
+        if !node.is_empty() {
+            return node;
+        }
         let scala = self.scala.values().map(|s| &s.diagnostics);
         self.servers
             .values()
             .map(|s| &s.diagnostics)
-            .chain(ts)
             .chain(scala)
             .find_map(|d| d.get(&key))
             .cloned()
@@ -1343,7 +1394,17 @@ impl LangHub {
             DocKind::Java => self.client(&doc.root),
             DocKind::Ts => self.ts_client(&doc.root),
             DocKind::Scala => self.scala_client(&doc.root),
+            DocKind::Ng => self.node_client(super::typescript::Flavor::Angular, &doc.root),
+            DocKind::Html => self.node_client(super::typescript::Flavor::Html, &doc.root),
+            DocKind::Css => self.node_client(super::typescript::Flavor::Css, &doc.root),
         }
+    }
+
+    /// Every server that has the document open: its own, and for a component's file the
+    /// Angular server of its workspace.
+    fn doc_clients(&self, doc: &Doc) -> Vec<Client> {
+        let mirror = doc.ng.as_deref().and_then(|r| self.node_client(super::typescript::Flavor::Angular, r));
+        self.doc_client(doc).into_iter().chain(mirror).collect()
     }
 
     /// Ask the server of the document `uri`: its TypeScript server when it went to one,
@@ -1360,17 +1421,36 @@ impl LangHub {
             Some(d) => self.doc_client(d),
             None => self.client(root),
         };
+        // A component's file: what its TypeScript server cannot answer (a `templateUrl`,
+        // an inline template), its Angular server may.
+        let fallback = doc
+            .and_then(|d| d.ng.as_deref())
+            .filter(|_| super::typescript::angular_fallback(method))
+            .and_then(|r| self.node_client(super::typescript::Flavor::Angular, r))
+            .map(|c| (c, params.clone()));
         let call = client.map(|c| c.request_raw(method, params));
         let method = method.to_owned();
         let what = match doc.map(|d| d.kind) {
             Some(DocKind::Ts) => "TypeScript",
             Some(DocKind::Scala) => "Scala",
+            Some(DocKind::Ng) => "Angular",
+            Some(DocKind::Html) => "HTML",
+            Some(DocKind::Css) => "CSS",
             _ => "Java",
         };
         async move {
-            match call {
+            let first = match call {
                 Some(call) => call.await.map_err(|e| anyhow::anyhow!("{method}: {e}")),
                 None => Err(anyhow::anyhow!("the {what} server is not ready")),
+            };
+            match (first, fallback) {
+                (Ok(v), Some((ng, params))) if super::typescript::empty_answer(&v) => {
+                    Ok(ng.request_raw(&method, params).await.unwrap_or(v))
+                }
+                (Err(_), Some((ng, params))) => {
+                    ng.request_raw(&method, params).await.map_err(|e| anyhow::anyhow!("{method}: {e}"))
+                }
+                (first, _) => first,
             }
         }
     }
@@ -1521,6 +1601,29 @@ impl LangHub {
         }
     }
 
+    /// A question about the whole project (`workspace/symbol`), to every server that knows
+    /// some of it: the Java engine of `root` when it has one, each Metals, and each
+    /// TypeScript server.
+    pub fn project_requests(
+        &self,
+        root: &Path,
+        method: &str,
+        params: &Value,
+    ) -> Vec<futures::future::BoxFuture<'static, anyhow::Result<Value>>> {
+        use futures::FutureExt as _;
+        let java = self.client(root).map(|c| {
+            let call = c.request_raw(method, params.clone());
+            let method = method.to_owned();
+            async move { call.await.map_err(|e| anyhow::anyhow!("{method}: {e}")) }.boxed()
+        });
+        java.into_iter().chain(self.scala_requests(method, params)).chain(self.ts_requests(method, params)).collect()
+    }
+
+    /// Whether a server can answer [`Self::project_requests`] for `root`.
+    pub fn answers_project(&self, root: &Path) -> bool {
+        self.client(root).is_some() || self.scala.values().any(|s| s.ready()) || self.ts.values().any(|s| s.ready())
+    }
+
     /// Find the references of the symbol at `at` in `uri`, for the References panel.
     pub fn find_references(&mut self, uri: Uri, at: Position, name: String, cx: &mut Context<Self>) {
         let Some(root) = self.root_of(&uri) else { return };
@@ -1592,8 +1695,7 @@ impl LangHub {
             .flat_map(|(root, uri, list)| list.iter().map(move |d| (uri.clone(), d.clone(), Some(root.clone()))))
             // A TypeScript server's or a Metals's, with no build (its fixes are not the engine's).
             .chain(
-                self.ts
-                    .values()
+                self.all_node_servers()
                     .flat_map(|s| s.diagnostics.iter())
                     .chain(self.scala.values().flat_map(|s| s.diagnostics.iter()))
                     .flat_map(|(uri, list)| list.iter().map(move |d| (uri.clone(), d.clone(), None))),
@@ -1619,7 +1721,7 @@ impl LangHub {
             .servers
             .values()
             .flat_map(|s| s.diagnostics.iter())
-            .chain(self.ts.values().flat_map(|s| s.diagnostics.iter()))
+            .chain(self.all_node_servers().flat_map(|s| s.diagnostics.iter()))
             .chain(self.scala.values().flat_map(|s| s.diagnostics.iter()))
             .flat_map(|(uri, list)| list.iter().map(move |d| (uri.clone(), d.clone())))
             .chain(self.build_problems.iter().cloned())

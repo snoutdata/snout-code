@@ -207,6 +207,25 @@ impl StatusBar {
         if path.as_deref().and_then(crate::lang::typescript::language_id).is_some() {
             return ts().or_else(|| hub.server_for(path.as_deref()).map(|s| (s.status(), s.busy())));
         }
+        // A template speaks of its Angular server, any other HTML file of its HTML server,
+        // a style sheet of its CSS server.
+        let css = path.as_deref().and_then(crate::lang::typescript::css_language_id).is_some();
+        if css || path.as_deref().is_some_and(crate::lang::typescript::is_html) {
+            use crate::lang::typescript::Flavor;
+            let node = |f| {
+                hub.node_server_for(f, path.as_deref())
+                    .filter(|s| path.as_deref().is_some_and(|p| p.starts_with(&s.root)))
+                    // A project without Node: HTML and CSS simply go without, unannounced.
+                    .filter(|s| {
+                        !(matches!(s.flavor, Flavor::Html | Flavor::Css)
+                            && matches!(s.stage, crate::lang::typescript::TsStage::NeedsNode(_)))
+                    })
+            };
+            let found = if css { node(Flavor::Css) } else { node(Flavor::Angular).or_else(|| node(Flavor::Html)) };
+            if let Some(s) = found {
+                return Some((s.status(), s.busy()));
+            }
+        }
         hub.server_for(path.as_deref()).map(|s| (s.status(), s.busy())).or_else(ts)
     }
 

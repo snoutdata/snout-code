@@ -277,15 +277,9 @@ impl Workspace {
     pub fn open_symbols(&mut self, file: bool, window: &mut Window, cx: &mut Context<Self>) {
         let editor = self.active_editor(window, cx);
         let link = editor.as_ref().and_then(|e| e.read(cx).lang.clone());
-        let root = link.as_ref().map(|l| l.root.clone()).or_else(|| {
-            let repo = self.model.read(cx).project_root()?;
-            self.hub.read(cx).engine_root(&repo)
-        });
-        let Some(root) = root else {
-            self.model.update(cx, |m, cx| {
-                m.message = ts!("lang-symbols-come-from-the-java-server-which-starts").into();
-                cx.notify();
-            });
+        let root = link.as_ref().map(|l| l.root.clone()).or_else(|| self.project_question_root(cx));
+        let Some(root) = root.filter(|r| (file && link.is_some()) || self.hub.read(cx).answers_project(r)) else {
+            self.say_no_symbols(false, cx);
             return;
         };
         let hub = self.hub.clone();
@@ -389,15 +383,11 @@ impl Workspace {
     /// ⌥⌘O: Go to Class, over the project's classes, its libraries' and the JDK's.
     pub fn open_classes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let editor = self.active_editor(window, cx);
-        let root = editor.and_then(|e| e.read(cx).lang.as_ref().map(|l| l.root.clone())).or_else(|| {
-            let repo = self.model.read(cx).project_root()?;
-            self.hub.read(cx).engine_root(&repo)
-        });
-        let Some(root) = root else {
-            self.model.update(cx, |m, cx| {
-                m.message = ts!("lang-classes-come-from-the-java-engine-which-starts").into();
-                cx.notify();
-            });
+        let root = editor
+            .and_then(|e| e.read(cx).lang.as_ref().map(|l| l.root.clone()))
+            .or_else(|| self.project_question_root(cx));
+        let Some(root) = root.filter(|r| self.hub.read(cx).answers_project(r)) else {
+            self.say_no_symbols(true, cx);
             return;
         };
         let source = crate::lang::classes::source(self.hub.clone(), root);
@@ -440,11 +430,31 @@ impl Workspace {
         self.show_tool(super::Tool::Hierarchy, window, cx);
     }
 
-    /// The workspace's symbols, from the Java server of the open project, if one runs.
+    /// The workspace's symbols, from the servers of the open project, if one runs.
     pub fn workspace_symbols(&self, cx: &App) -> Option<crate::search::SymbolSource> {
-        let repo = self.model.read(cx).project_root()?;
-        let root = self.hub.read(cx).engine_root(&repo)?;
+        let root = self.project_question_root(cx).filter(|r| self.hub.read(cx).answers_project(r))?;
         Some(symbols_of(self.hub.clone(), root))
+    }
+
+    /// Where a question about the whole project goes: its Java engine's build, else the
+    /// project's folder (its TypeScript servers answer).
+    fn project_question_root(&self, cx: &App) -> Option<PathBuf> {
+        let repo = self.model.read(cx).project_root()?;
+        Some(self.hub.read(cx).engine_root(&repo).unwrap_or(repo))
+    }
+
+    /// No server can find classes or symbols yet: say which one would.
+    fn say_no_symbols(&mut self, classes: bool, cx: &mut Context<Self>) {
+        let java = self.model.read(cx).project_root().is_some_and(|r| crate::project_model::project_is_java(&r, cx));
+        let message = match (java, classes) {
+            (true, true) => ts!("lang-classes-come-from-the-java-engine-which-starts"),
+            (true, false) => ts!("lang-symbols-come-from-the-java-server-which-starts"),
+            (false, _) => ts!("lang-symbols-come-from-the-typescript-server"),
+        };
+        self.model.update(cx, |m, cx| {
+            m.message = message.into();
+            cx.notify();
+        });
     }
 
     /// Use Another JDK… on the JDK bar: Project Settings on its SDKs, to add an installed JDK
@@ -906,13 +916,12 @@ fn symbols_of(hub: Entity<crate::lang::LangHub>, root: PathBuf) -> crate::search
             return Task::ready(Vec::new());
         }
         let params = json!({ "query": query });
-        let call = hub.read(cx).request(&root, "workspace/symbol", params.clone());
-        let scala = hub.read(cx).scala_requests("workspace/symbol", &params);
+        let calls = hub.read(cx).project_requests(&root, "workspace/symbol", &params);
         let root = root.clone();
         cx.background_executor().spawn(async move {
-            let mut v = call.await.unwrap_or_default();
-            // The Scala symbols of the builds with a Metals, after the engine's.
-            for call in scala {
+            let mut v = serde_json::Value::Null;
+            // The engine's symbols, then the Scala ones and the TypeScript ones.
+            for call in calls {
                 if let Ok(serde_json::Value::Array(more)) = call.await {
                     match &mut v {
                         serde_json::Value::Array(all) => all.extend(more),

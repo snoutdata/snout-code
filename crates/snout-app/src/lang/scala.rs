@@ -477,6 +477,7 @@ impl LangHub {
                 virtual_doc: false,
                 language: "scala",
                 kind: DocKind::Scala,
+                ng: None,
             },
         );
         Some((uri, root, Vec::new()))

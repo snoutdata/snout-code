@@ -1,4 +1,4 @@
-//! The Structure tool window (⌘7): the symbols of the Java file in front as a tree (types,
+//! The Structure tool window (⌘7): the symbols of the source file in front as a tree (types,
 //! fields, methods, each with its kind's badge and its visibility), the one the caret is in
 //! picked out as the caret moves. A click goes to a symbol; a filter narrows the tree; the
 //! tree is in the file's order or sorted by name.
@@ -206,8 +206,8 @@ impl StructureWindow {
     }
 }
 
-const NO_FILE: &str = "Open a Java file to see its structure.";
-const LOADING: &str = "The Java engine is reading the file.";
+const NO_FILE: &str = "Open a source file to see its structure.";
+const LOADING: &str = "The language server is reading the file.";
 
 /// A note in the language in use: the window keeps the English one, to tell which it is.
 fn shown_note(note: &'static str) -> &'static str {
