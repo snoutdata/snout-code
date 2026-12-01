@@ -106,8 +106,15 @@ pub struct HostInfo {
 }
 
 impl HostInfo {
+    /// The variable `name`; on Windows in any case, as Windows names it (`Path` for `PATH`).
     pub fn var(&self, name: &str) -> Option<&str> {
-        self.env.get(name).map(String::as_str)
+        self.env
+            .get(name)
+            .or_else(|| {
+                self.is_windows()
+                    .then(|| self.env.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v))?
+            })
+            .map(String::as_str)
     }
 
     /// The folders of `PATH`, split as the host's system splits it (`;` on Windows, `:`
@@ -115,7 +122,6 @@ impl HostInfo {
     pub fn path_dirs(&self) -> Vec<PathBuf> {
         let sep = if self.is_windows() { ';' } else { ':' };
         self.var("PATH")
-            .or_else(|| self.is_windows().then(|| self.var("Path")).flatten())
             .map(|p| p.split(sep).filter(|d| !d.is_empty()).map(|d| PathBuf::from(d.trim_matches('"'))).collect())
             .unwrap_or_default()
     }
