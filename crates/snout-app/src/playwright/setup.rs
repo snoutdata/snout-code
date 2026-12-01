@@ -263,6 +263,8 @@ pub struct Setup {
     pub installing: Option<u64>,
     /// Why the install could not start.
     pub error: Option<String>,
+    /// The packages just installed: the bar stays, saying so, until closed.
+    pub done: bool,
     /// Not now, for this need.
     pub dismissed: Option<Need>,
     looking: Option<Task<()>>,
@@ -285,6 +287,7 @@ impl Setup {
                     this.need = None;
                     this.error = None;
                     this.asked = None;
+                    this.done = false;
                     this.look(cx);
                 }
             }),
@@ -317,6 +320,7 @@ impl Setup {
             ci: false,
             installing: None,
             error: None,
+            done: false,
             dismissed: None,
             looking: None,
             _subs: subs,
@@ -367,6 +371,7 @@ impl Setup {
         if self.installing.is_some() {
             return;
         }
+        self.done = false;
         let host = crate::host::host(cx);
         let project = self.model.read(cx).project_root();
         // Which Node, and the command, are found off the UI thread.
@@ -409,6 +414,7 @@ impl Setup {
         } else if matches!(self.need, Some(Need::Packages { .. })) {
             // In place of a run's "install the packages first".
             self.runs.update(cx, |r, cx| r.say(ts!("pwsetup-packages-installed"), cx));
+            self.done = true;
         }
         if ok
             && matches!(self.need, Some(Need::Packages { .. }))
@@ -429,9 +435,11 @@ impl Setup {
         cx.notify();
     }
 
-    /// Not now: hide the bar until something else is missing.
+    /// Not now: hide the bar until something else is missing. Also Close on the bar saying
+    /// the packages are in.
     pub fn dismiss(&mut self, cx: &mut Context<Self>) {
         self.dismissed = self.need.clone();
+        self.done = false;
         cx.notify();
     }
 }

@@ -618,6 +618,19 @@ impl Workspace {
         use crate::playwright::setup::Need;
         use crate::project_kind::Kind;
         let setup = self.pw_setup.read(cx);
+        if setup.done && setup.need.is_none() {
+            let p = palette(cx);
+            let close = self.pw_setup.clone();
+            return Some(
+                setup_bar(ts!("pwsetup-packages-installed").to_owned(), &p)
+                    .child(
+                        look::small_button("playwright-done", crate::components::CLOSE_ICON, ts!("dialogs-close"), &p)
+                            .debug_selector(|| "playwright-done".into())
+                            .on_click(move |_, _, cx| close.update(cx, |s, cx| s.dismiss(cx))),
+                    )
+                    .into_any_element(),
+            );
+        }
         let need = setup.shown()?.clone();
         // A front end in a folder of a project that is not a Node package (a Java build's)
         // says nothing until one of its files is open, a run of it did not start, or an
@@ -689,24 +702,7 @@ impl Workspace {
         };
         let (install, dismiss) = (self.pw_setup.clone(), self.pw_setup.clone());
         Some(
-            div()
-                .id("playwright-bar")
-                .debug_selector(|| "playwright-bar".into())
-                .flex_none()
-                .mx(px(6.))
-                .mt(px(6.))
-                .px(px(10.))
-                .py(px(5.))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .rounded(px(8.))
-                .bg(p.wash(p.accent))
-                .border_1()
-                .border_color(mix(p.accent, 0.4, p.panel))
-                .text_size(px(12.5))
-                .child(crate::art::drawing_on(snout_core::art::spots::no_tests(), 48., 32., p.wash(p.accent)))
-                .child(div().flex_1().min_w_0().child(crate::look::text(text)))
+            setup_bar(text, &p)
                 .when(installing, |d| {
                     use gpui_component::Sizable as _;
                     d.child(gpui_component::spinner::Spinner::new().xsmall())
@@ -931,6 +927,28 @@ fn symbols_of(hub: Entity<crate::lang::LangHub>, root: PathBuf) -> crate::search
             crate::search::rank_items(workspace_symbols(&v, &root), &query, own)
         })
     })
+}
+
+/// The frame of the bar offering what a Playwright or Cypress project lacks, saying `text`.
+fn setup_bar(text: String, p: &crate::theme::Palette) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id("playwright-bar")
+        .debug_selector(|| "playwright-bar".into())
+        .flex_none()
+        .mx(px(6.))
+        .mt(px(6.))
+        .px(px(10.))
+        .py(px(5.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(8.))
+        .bg(p.wash(p.accent))
+        .border_1()
+        .border_color(mix(p.accent, 0.4, p.panel))
+        .text_size(px(12.5))
+        .child(crate::art::drawing_on(snout_core::art::spots::no_tests(), 48., 32., p.wash(p.accent)))
+        .child(div().flex_1().min_w_0().child(crate::look::text(text)))
 }
 
 #[cfg(test)]

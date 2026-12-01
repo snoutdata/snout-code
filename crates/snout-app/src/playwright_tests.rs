@@ -442,6 +442,33 @@ fn the_bar_installs_the_packages_in_the_build_window(cx: &mut gpui::TestAppConte
     assert!(repo.join("node_modules/@playwright/test/cli.js").is_file());
     let said = cx.update(|_, cx| model.read(cx).message.clone());
     assert_eq!(said, "The packages are installed.", "the status bar says so");
+    assert!(cx.update(|_, cx| setup.read(cx).done), "and the bar, once nothing else is missing");
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// After an install, the bar stays to say the packages are in, until closed: the status bar
+/// gives its place to the breadcrumbs while a file is open.
+#[gpui::test]
+fn the_bar_says_the_packages_are_installed_until_closed(cx: &mut gpui::TestAppContext) {
+    use crate::tests::{open, with_repo};
+    cx.executor().allow_parking();
+    let repo = crate::tests::demo_repo("pw-setup-done");
+    let (_, ws, cx) = open(cx, with_repo(&repo));
+    let setup = cx.update(|_, cx| ws.read(cx).pw_setup.clone());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("playwright-bar").is_none(), "nothing is missing");
+    cx.update(|_, cx| {
+        setup.update(cx, |s, cx| {
+            s.done = true;
+            cx.notify();
+        })
+    });
+    cx.run_until_parked();
+    let close = cx.debug_bounds("playwright-done").expect("the bar says the packages are installed");
+    assert!(cx.debug_bounds("playwright-install").is_none(), "with nothing to install");
+    cx.simulate_click(close.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("playwright-bar").is_none(), "Close hides it");
     let _ = std::fs::remove_dir_all(repo);
 }
 
