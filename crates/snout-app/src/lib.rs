@@ -398,6 +398,7 @@ fn open_window_restoring(
         },
         |window, cx| {
             startup::mark("main window opened");
+            still_without_gpu(window, cx);
             let view = cx.new(|cx| workspace::Workspace::new(model, window, cx));
             view.update(cx, |ws, _| ws.hold_menus());
             // A window's first frame is drawn as it opens and shown at the next frame; what
@@ -424,6 +425,14 @@ fn open_window_restoring(
             eprintln!("Could not open the window: {e}");
             None
         }
+    }
+}
+
+/// Holds the sparks and sliding bars still when the window draws on the CPU (a VM, a remote
+/// desktop): each animated frame repaints the whole window, which there costs most of a core.
+pub fn still_without_gpu(window: &gpui::Window, cx: &mut App) {
+    if window.gpu_specs().is_some_and(|g| g.is_software_emulated) {
+        cx.set_reduce_motion(true);
     }
 }
 

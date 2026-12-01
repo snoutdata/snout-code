@@ -509,9 +509,9 @@ fn tab(
             )
         })
         .child(trailing)
-        // The tab in front is underlined in the accent colour.
+        // The tab in front: a wash, and the accent underline.
         .when(selected, |d| {
-            d.when(p.tinted, |d| d.bg(p.tab_selected())).child(
+            d.bg(p.tab_selected()).child(
                 div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(p.accent).shadow(p.glow_of(p.accent)),
             )
         })

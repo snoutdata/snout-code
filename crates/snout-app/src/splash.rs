@@ -93,7 +93,10 @@ pub fn open(cx: &mut App) -> Option<WindowHandle<Splash>> {
             app_id: Some(crate::platform::APP_ID.to_owned()),
             ..Default::default()
         },
-        |_, cx| cx.new(|_| Splash),
+        |window, cx| {
+            crate::still_without_gpu(window, cx);
+            cx.new(|_| Splash)
+        },
     )
     .ok()
 }

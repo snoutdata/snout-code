@@ -4,8 +4,8 @@
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, MouseButton,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::tooltip::Tooltip;
@@ -44,6 +44,12 @@ pub fn badge_color(name: &str, p: &Palette) -> gpui::Hsla {
     p.badge(gpui::hsla(hue, 0.45, if p.dark { 0.42 } else { 0.5 }, 1.))
 }
 
+/// Takes a press on a title bar button, so the click lands. The bar is a drag area: on
+/// Windows a press nothing takes starts a window move, which eats the release.
+fn claim_press(_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut gpui::App) {
+    cx.stop_propagation();
+}
+
 /// A quiet button of the title bar: filled only under the pointer.
 fn bar_button(id: &'static str, p: &Palette) -> gpui::Stateful<gpui::Div> {
     let hover = p.button_hover;
@@ -74,7 +80,7 @@ fn icon_button(id: &'static str, g: Icon, tip: &'static str, enabled: bool, p: &
         .items_center()
         .justify_center()
         .rounded(px(5.))
-        .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(hover)))
+        .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(hover)).on_mouse_down(MouseButton::Left, claim_press))
         .tooltip(move |w, cx| Tooltip::new(crate::keymap::shown(tip)).build(w, cx))
         .child(icon(g, 16., ink))
 }
@@ -99,7 +105,7 @@ fn tip_button(
         .items_center()
         .justify_center()
         .rounded(px(5.))
-        .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(hover)))
+        .when(enabled, |d| d.cursor_pointer().hover(move |s| s.bg(hover)).on_mouse_down(MouseButton::Left, claim_press))
         .tooltip(move |w, cx| Tooltip::new(crate::keymap::shown(&tip)).build(w, cx))
         .child(icon(g, 16., ink))
 }
@@ -287,6 +293,7 @@ impl Workspace {
                                 .child(b),
                         )
                         .child(icon(Icon::ChevronDown, 12., if p.tinted { p.branch() } else { p.fg_dim }))
+                        .on_mouse_down(MouseButton::Left, claim_press)
                         .on_click(cx.listener(|this, _, window, cx| this.toggle_branches(window, cx))),
                 )
                 .children(self.branch_popup.clone().map(|popup| {
@@ -384,13 +391,13 @@ impl Workspace {
         let debug_tip: gpui::SharedString = t!("title-debug-d", what = what.to_string()).into();
         let run_icon = if rerun { Icon::Rerun } else { Icon::Play };
         let run_button = tip_button("title-run", run_icon, run_tip, ready, p.ok, &p)
-            .when(ready, |d| d.on_click(|_, w, cx| w.dispatch_action(Box::new(menus::RunSelected), cx)));
+            .when(ready, |d| d.on_click(cx.listener(|this, _, w, cx| this.run_selected(false, w, cx))));
         let debug_button =
             tip_button("title-debug", Icon::Bug, debug_tip, ready, if p.tinted { p.hues[3] } else { p.ok }, &p)
-                .when(ready, |d| d.on_click(|_, w, cx| w.dispatch_action(Box::new(menus::DebugSelected), cx)));
+                .when(ready, |d| d.on_click(cx.listener(|this, _, w, cx| this.run_selected(true, w, cx))));
         let stop_button = running.then(|| {
             tip_button("title-stop", Icon::Stop, ts!("title-stop-f2").into(), true, p.error, &p)
-                .on_click(|_, w, cx| w.dispatch_action(Box::new(menus::StopRuns), cx))
+                .on_click(cx.listener(|this, _, _, cx| this.stop_runs(cx)))
         });
 
         let right = div()
@@ -415,11 +422,11 @@ impl Workspace {
             .child(div().w(px(6.)))
             .child(
                 icon_button("title-search", Icon::Search, ts!("title-search-everywhere-a"), true, &p)
-                    .on_click(|_, w, cx| w.dispatch_action(Box::new(menus::SearchEverywhere), cx)),
+                    .on_click(cx.listener(|this, _, w, cx| this.search_everywhere(w, cx))),
             )
             .child(
                 icon_button("title-settings", Icon::Gear, ts!("title-settings"), true, &p)
-                    .on_click(|_, w, cx| w.dispatch_action(Box::new(menus::OpenSettings), cx)),
+                    .on_click(cx.listener(|this, _, w, cx| this.open_settings(w, cx))),
             );
 
         let weak = cx.weak_entity();

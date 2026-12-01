@@ -614,6 +614,8 @@ pub enum RunsEvent {
     Said(u64, serde_json::Value),
     /// Ask the console's agent, in the project at `root`, to fix the run `title`.
     AskAgent { root: PathBuf, title: String, prompt: String },
+    /// A run of the package at this folder did not start.
+    NotStarted(PathBuf),
 }
 
 pub struct Runs {
@@ -776,12 +778,20 @@ impl Runs {
         }
     }
 
-    fn say(&self, text: impl Into<String>, cx: &mut Context<Self>) {
+    pub(crate) fn say(&self, text: impl Into<String>, cx: &mut Context<Self>) {
         let text = text.into();
         self.model.update(cx, |m, cx| {
             m.message = text;
             cx.notify();
         });
+    }
+
+    /// A run of the package at `dir` did not start (`why`): said, and the bars of what it
+    /// lacks (a Node, its packages) show, with no file of it open.
+    fn not_started(&self, dir: &std::path::Path, why: String, cx: &mut Context<Self>) {
+        self.say(why, cx);
+        self.hub.update(cx, |h, cx| h.offer_node(dir, cx));
+        cx.emit(RunsEvent::NotStarted(dir.to_owned()));
     }
 
     /// The runs sent to an engine that is gone (it stopped, or was stopped) end: nothing will

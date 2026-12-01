@@ -173,12 +173,16 @@ pub fn ago(secs: u64, now: u64) -> String {
     }
 }
 
-/// `path` with the home folder (`home`) as `~`.
+/// `path` with the home folder (`home`) as `~`, in the home's own separator (`~\dev\shop` on
+/// Windows, `~/dev/shop` for a Linux home, a remote one included).
 pub(crate) fn tilde(path: &Path, home: &Path) -> String {
-    if path.starts_with(home) && !home.as_os_str().is_empty() {
-        format!("~/{}", path.strip_prefix(home).unwrap_or(path).display())
-    } else {
-        path.display().to_string()
+    match path.strip_prefix(home).ok().filter(|_| !home.as_os_str().is_empty()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Some(rest) => {
+            let sep = if home.to_string_lossy().contains('\\') { '\\' } else { '/' };
+            format!("~{sep}{}", rest.display())
+        }
+        None => path.display().to_string(),
     }
 }
 

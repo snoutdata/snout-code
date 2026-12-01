@@ -367,29 +367,51 @@ impl LangHub {
                 self.ts_spawn(root, cx);
             }
             Err(wanted) => {
-                let what = wanted
-                    .exact
-                    .clone()
-                    .or(wanted.major.map(|m| m.to_string()))
-                    .or(wanted.min_major.map(|m| t!("editor-or-newer", m = m.to_string())))
-                    .unwrap_or_default();
+                let what = wanted_label(&wanted);
                 eprintln!("[ts] no Node fits {} (asks for {what:?})", root.display());
                 server.stage = TsStage::NeedsNode(what.clone());
-                if !self.node_prompt.as_ref().is_some_and(|p| p.dismissed || p.progress.is_some()) {
-                    let label = if what.is_empty() { node::LTS_MAJOR.to_string() } else { what };
-                    self.node_prompt = Some(NodePrompt {
-                        root: root.to_owned(),
-                        wanted,
-                        label,
-                        progress: None,
-                        error: None,
-                        dismissed: false,
-                    });
-                }
+                self.ask_for_node(root, wanted, what);
             }
         }
         cx.emit(HubEvent::Changed);
         cx.notify();
+    }
+
+    /// The Node bar, offering the Node `wanted` (`what`, as said) for `root`, unless it was
+    /// said no to or is downloading.
+    fn ask_for_node(&mut self, root: &Path, wanted: node::Wanted, what: String) {
+        if self.node_prompt.as_ref().is_some_and(|p| p.dismissed || p.progress.is_some()) {
+            return;
+        }
+        let label = if what.is_empty() { node::LTS_MAJOR.to_string() } else { what };
+        self.node_prompt =
+            Some(NodePrompt { root: root.to_owned(), wanted, label, progress: None, error: None, dismissed: false });
+    }
+
+    /// A run of the package at `dir` could not start: when no Node fits it, the Node bar
+    /// offers one, as the run's message says, with no file of it open, and even after Not now.
+    pub fn offer_node(&mut self, dir: &Path, cx: &mut Context<Self>) {
+        let (host, dir) = (self.host.clone(), dir.to_owned());
+        let project = self.model.read(cx).project_root();
+        let look = cx.background_executor().spawn(async move {
+            let wanted = node::wanted(&*host, &dir, project.as_deref());
+            let missing = node::choose(&wanted, &node::discover(&*host)).is_none();
+            (dir, missing.then_some(wanted))
+        });
+        cx.spawn(async move |this, cx| {
+            let (dir, wanted) = look.await;
+            let Some(wanted) = wanted else { return };
+            let _ = this.update(cx, |this, cx| {
+                if let Some(p) = this.node_prompt.as_mut() {
+                    p.dismissed = false;
+                }
+                let what = wanted_label(&wanted);
+                this.ask_for_node(&dir, wanted, what);
+                cx.emit(HubEvent::Changed);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Start vtsls for `root` on its Node, installing it first if needed.
@@ -696,4 +718,14 @@ impl LangHub {
         self.stop_ts_server(root);
         self.ensure_ts_server(root, cx);
     }
+}
+
+/// What `wanted` asks for, as the Node bar says it (`22`, `20 or newer`), empty for any.
+fn wanted_label(wanted: &node::Wanted) -> String {
+    wanted
+        .exact
+        .clone()
+        .or(wanted.major.map(|m| m.to_string()))
+        .or(wanted.min_major.map(|m| t!("editor-or-newer", m = m.to_string())))
+        .unwrap_or_default()
 }

@@ -78,7 +78,11 @@ fn mode_of(m: &std::fs::Metadata) -> u32 {
 }
 
 fn command(cmd: &Cmd) -> io::Result<std::process::Command> {
-    let mut c = std::process::Command::new(&cmd.program);
+    #[cfg(windows)]
+    let git = (cmd.program == "git").then(|| git_for_windows(|name| std::env::var_os(name))).flatten();
+    #[cfg(not(windows))]
+    let git: Option<PathBuf> = None;
+    let mut c = std::process::Command::new(git.as_deref().map_or(cmd.program.as_os_str(), Path::as_os_str));
     crate::default_signals(&mut c);
     if is_batch_file(Path::new(&cmd.program)) {
         // A batch file (npm's `claude.cmd`) gets its arguments through the Command Prompt,
@@ -111,6 +115,20 @@ fn command(cmd: &Cmd) -> io::Result<std::process::Command> {
         c.process_group(0);
     }
     Ok(c)
+}
+
+/// Git for Windows where its installer puts it, when `git` is not on `PATH` (`var` reads the
+/// environment): Git installed after the app started is not on the app's `PATH` until it restarts.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn git_for_windows(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    if var("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("git.exe").is_file())) {
+        return None;
+    }
+    let installs = ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"]
+        .into_iter()
+        .filter_map(|v| var(v).map(|d| PathBuf::from(d).join("Git")))
+        .chain(var("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Programs").join("Git")));
+    installs.map(|d| d.join("cmd").join("git.exe")).find(|g| g.is_file())
 }
 
 /// Whether `program` is a Windows batch file (`.cmd`, `.bat`).

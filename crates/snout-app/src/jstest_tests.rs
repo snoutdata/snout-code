@@ -697,6 +697,8 @@ fn a_click_on_a_spec_in_the_cypress_window_previews_it_and_a_double_click_runs_i
     cx.simulate_click(row, Modifiers::none());
     cx.run_until_parked();
     assert!(editor_of(&ws, &cart, cx).is_some(), "the next spec opens");
+    let marked = cx.update(|_, cx| ws.read(cx).cypress.read(cx).active.clone());
+    assert_eq!(marked.as_deref(), Some(cart.as_path()), "the spec in front is marked in the Cypress window");
     assert!(editor_of(&ws, &login, cx).is_none(), "in the first one's tab");
     assert_eq!(sessions(cx), 0, "one click runs nothing");
     // The second click of a double click, where the first was: the spec runs alone.

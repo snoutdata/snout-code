@@ -186,7 +186,13 @@ pub fn install_launch(host: &dyn Host, root: &Path, need: &Need, node: &Node) ->
             Ok(ProcessLaunch {
                 title: ts!("pwsetup-install-packages").into(),
                 program: node.bin.clone(),
-                args: vec![npm.display().to_string(), if ci { "ci" } else { "install" }.into()],
+                // Install scripts in the foreground: the Build window shows them as they run
+                // (Cypress's download of its app), not one silent wait.
+                args: vec![
+                    npm.display().to_string(),
+                    if ci { "ci" } else { "install" }.into(),
+                    "--foreground-scripts".into(),
+                ],
                 cwd: root.to_owned(),
                 env,
                 place: Place::Build,
@@ -248,6 +254,8 @@ pub struct Setup {
     /// The project is not a Node package itself (a Java build with a front end in a
     /// folder): a package's bar waits until one of that package's files is open.
     pub quiet: bool,
+    /// The package whose run did not start: its bar shows though [`Setup::quiet`].
+    pub asked: Option<PathBuf>,
     /// The install the bar offers is `npm ci` (npm, with a `package-lock.json`), not
     /// `install`.
     pub ci: bool,
@@ -255,6 +263,8 @@ pub struct Setup {
     pub installing: Option<u64>,
     /// Why the install could not start.
     pub error: Option<String>,
+    /// The packages just installed: the bar stays, saying so, until closed.
+    pub done: bool,
     /// Not now, for this need.
     pub dismissed: Option<Need>,
     looking: Option<Task<()>>,
@@ -276,10 +286,17 @@ impl Setup {
                     this.root = root;
                     this.need = None;
                     this.error = None;
+                    this.asked = None;
+                    this.done = false;
                     this.look(cx);
                 }
             }),
             cx.subscribe(&runs, |this, _, e: &RunsEvent, cx| {
+                if let RunsEvent::NotStarted(dir) = e {
+                    this.asked = Some(dir.clone());
+                    this.dismissed = None;
+                    cx.notify();
+                }
                 if let RunsEvent::Ended(id) = e {
                     if this.installing == Some(*id) {
                         this.installed(*id, cx);
@@ -299,9 +316,11 @@ impl Setup {
             summary: None,
             kind: Kind::Plain,
             quiet: false,
+            asked: None,
             ci: false,
             installing: None,
             error: None,
+            done: false,
             dismissed: None,
             looking: None,
             _subs: subs,
@@ -352,6 +371,7 @@ impl Setup {
         if self.installing.is_some() {
             return;
         }
+        self.done = false;
         let host = crate::host::host(cx);
         let project = self.model.read(cx).project_root();
         // Which Node, and the command, are found off the UI thread.
@@ -391,6 +411,10 @@ impl Setup {
             .is_some_and(|e| e.outcome == crate::run::Outcome::Success);
         if !ok {
             self.error = Some(ts!("pwsetup-the-install-did-not-finish-see-the-build").into());
+        } else if matches!(self.need, Some(Need::Packages { .. })) {
+            // In place of a run's "install the packages first".
+            self.runs.update(cx, |r, cx| r.say(ts!("pwsetup-packages-installed"), cx));
+            self.done = true;
         }
         if ok
             && matches!(self.need, Some(Need::Packages { .. }))
@@ -411,9 +435,11 @@ impl Setup {
         cx.notify();
     }
 
-    /// Not now: hide the bar until something else is missing.
+    /// Not now: hide the bar until something else is missing. Also Close on the bar saying
+    /// the packages are in.
     pub fn dismiss(&mut self, cx: &mut Context<Self>) {
         self.dismissed = self.need.clone();
+        self.done = false;
         cx.notify();
     }
 }

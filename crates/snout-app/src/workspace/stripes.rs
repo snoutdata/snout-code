@@ -634,6 +634,7 @@ impl Workspace {
     fn tool_items(&self, place: DockPlacement, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let p = palette(cx);
         let mut out = Vec::new();
+        let java = self.model.read(cx).project_root().is_some_and(|r| crate::project_model::project_is_java(&r, cx));
         for tool in ORDER {
             if self.placement_of(tool, cx) != place {
                 continue;
@@ -641,11 +642,9 @@ impl Workspace {
             let shown = match tool {
                 Tool::Tests => self.pw_tests.read(cx).root.is_some(),
                 Tool::Cypress => self.pw_tests.read(cx).cypress_suite(cx).is_some(),
-                Tool::Gradle => self.shows_gradle(cx),
+                Tool::Gradle => java && self.shows_gradle(cx),
                 Tool::Maven => self.shows_maven(cx),
-                Tool::Spring => {
-                    self.model.read(cx).project_root().is_some_and(|r| crate::project_model::project_is_java(&r, cx))
-                }
+                Tool::Spring => java,
                 _ => true,
             };
             if !shown {

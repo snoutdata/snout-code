@@ -12,6 +12,30 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 #[test]
+fn git_installed_after_the_app_started_is_found_where_git_for_windows_puts_it() {
+    let dir = scratch("git-for-windows");
+    let (program_files, local, on_path) = (dir.join("pf"), dir.join("local"), dir.join("bin"));
+    let git = local.join("Programs").join("Git").join("cmd").join("git.exe");
+    let var = |path: &Path| {
+        let (pf, local, path) = (program_files.clone(), local.clone(), path.to_owned());
+        move |name: &str| match name {
+            "ProgramFiles" => Some(pf.clone().into_os_string()),
+            "LOCALAPPDATA" => Some(local.clone().into_os_string()),
+            "PATH" => Some(path.clone().into_os_string()),
+            _ => None,
+        }
+    };
+    assert_eq!(crate::local::git_for_windows(var(&on_path)), None, "not installed");
+    std::fs::create_dir_all(git.parent().unwrap()).unwrap();
+    std::fs::write(&git, "").unwrap();
+    assert_eq!(crate::local::git_for_windows(var(&on_path)), Some(git.clone()), "a user install");
+    std::fs::create_dir_all(&on_path).unwrap();
+    std::fs::write(on_path.join("git.exe"), "").unwrap();
+    assert_eq!(crate::local::git_for_windows(var(&on_path)), None, "PATH has one: plain git finds it");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn paths_get_the_separators_of_their_host() {
     // As text: on Windows, paths with either separator compare equal.
     let native = |info: &HostInfo, p: &str| info.native_path(Path::new(p)).to_str().unwrap().to_owned();
@@ -20,6 +44,17 @@ fn paths_get_the_separators_of_their_host() {
     assert_eq!(native(&windows, r"\\?\C:\a/b"), r"\\?\C:\a/b");
     let linux = HostInfo { os: "linux".into(), ..Default::default() };
     assert_eq!(native(&linux, "/repo/src/App.java"), "/repo/src/App.java");
+}
+
+#[test]
+fn a_windows_variable_is_found_in_any_case() {
+    let env = [("Path".to_owned(), r"C:\Windows\System32".to_owned())].into_iter().collect();
+    let windows = HostInfo { os: "windows".into(), env, ..Default::default() };
+    assert_eq!(windows.var("PATH"), Some(r"C:\Windows\System32"), "Windows calls it Path");
+    assert_eq!(windows.path_dirs(), vec![std::path::PathBuf::from(r"C:\Windows\System32")]);
+    let env = [("Path".to_owned(), "/usr/bin".to_owned())].into_iter().collect();
+    let linux = HostInfo { os: "linux".into(), env, ..Default::default() };
+    assert_eq!(linux.var("PATH"), None, "elsewhere case counts");
 }
 
 #[test]

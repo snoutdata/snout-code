@@ -1551,10 +1551,10 @@ fn the_stripes_open_and_close_the_tool_windows(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("tool-header").is_some(), "a tool window has a header, not a tab bar");
     click(cx, "stripe-output");
     assert!(!dock_open(cx, DockPlacement::Bottom), "a second click hides it");
-    click(cx, "stripe-gradle");
-    assert!(open(cx, Tool::Gradle) && dock_open(cx, DockPlacement::Right));
+    click(cx, "stripe-structure");
+    assert!(open(cx, Tool::Structure) && dock_open(cx, DockPlacement::Right));
     click(cx, "stripe-notifications");
-    assert!(open(cx, Tool::Notifications) && !open(cx, Tool::Gradle));
+    assert!(open(cx, Tool::Notifications) && !open(cx, Tool::Structure));
     click(cx, "tool-hide");
     assert!(!dock_open(cx, DockPlacement::Right), "the header's hide button hides the window");
     // From the Git view, a bottom tool window brings the project back.
