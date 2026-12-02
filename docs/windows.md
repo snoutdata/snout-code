@@ -93,7 +93,7 @@ no Recycle Bin, so deleting it there is for good, as in Explorer.
 The keys are the Linux ones: Ctrl takes the place of ⌘ (⌘S is Ctrl+S, ⇧⌘F is Ctrl+Shift+F),
 and where Ctrl and a key already meant something else, SnoutCode follows IntelliJ IDEA's keymap
 for Windows. The table in [SnoutCode on Linux](linux.md#keys) lists those: Run is Shift+F10,
-Debug Shift+F9, Go to Class… Ctrl+N, New File… Alt+Insert, Show Project Alt+1, Redo Ctrl+Y.
+Debug Shift+F9, Go to Class… Ctrl+N, New File Alt+Insert, Show Project Alt+1, Redo Ctrl+Y.
 Shortcuts show the Windows way, as "Ctrl+Shift+F".
 
 On keyboard layouts with an AltGr key, Windows reads AltGr as Ctrl+Alt: a shortcut with

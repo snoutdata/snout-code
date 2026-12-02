@@ -64,6 +64,28 @@ pub fn in_project(file: &Path, root: &Path, outside: &[PathBuf]) -> bool {
     file.starts_with(root) || outside.iter().any(|o| file.starts_with(o))
 }
 
+thread_local! {
+    /// The open project as the window drawing now has it: its folder and the source folders
+    /// its build compiles from outside it. The workspace sets it as it draws.
+    static PROJECT_SCOPE: std::cell::RefCell<Option<(PathBuf, Vec<PathBuf>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Say which project the window drawing now has open (`None`: no project).
+pub fn set_project_scope(root: Option<PathBuf>, cx: &gpui::App) {
+    let scope = root.map(|r| {
+        let outside = crate::project_model::outside_roots(&r, cx);
+        (r, outside)
+    });
+    PROJECT_SCOPE.with(|s| *s.borrow_mut() = scope);
+}
+
+/// Whether `file` is a file of its own, opened beside the project rather than one of it (as
+/// a file double-clicked in Finder is). With no project open, no file is.
+pub fn outside_project(file: &Path) -> bool {
+    !file.as_os_str().is_empty()
+        && PROJECT_SCOPE.with(|s| s.borrow().as_ref().is_some_and(|(root, outside)| !in_project(file, root, outside)))
+}
+
 /// A branch on a remote: `origin` and `feature/x` for `origin/feature/x`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteRef {

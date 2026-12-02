@@ -597,7 +597,8 @@ fn file_menu_open_recent_lists_projects_newest_first_and_opens_one(cx: &mut Test
     let file = bar.iter().find(|m| m.name == "File").expect("a File menu");
     let names: Vec<String> = file.items.iter().filter_map(menu_item_name).collect();
     let first = [
-        "New File…",
+        "New File",
+        "New Project File…",
         "New Project…",
         "Open Project…",
         "Open File…",
@@ -1721,4 +1722,87 @@ fn the_credentials_section_shows_a_broken_helper_and_repairs_it(cx: &mut TestApp
     }
     assert!(cx.debug_bounds("credentials-fix-0").is_none());
     let _ = std::fs::remove_dir_all(repo);
+}
+
+/// ⌘N opens Untitled-1 at once (then Untitled-2), to type in: unsaved once there is text, its
+/// breadcrumbs its name, and no file on disk until it is saved.
+#[gpui::test]
+fn new_file_opens_an_untitled_tab_at_once(cx: &mut TestAppContext) {
+    let repo = demo_repo("untitled");
+    let (_, ws, cx) = open(cx, with_repo(&repo));
+    cx.run_until_parked();
+    let first = cx.update(|w, cx| ws.update(cx, |ws, cx| ws.new_untitled(w, cx)));
+    let second = cx.update(|w, cx| ws.update(cx, |ws, cx| ws.new_untitled(w, cx)));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        assert_eq!(first.read(cx).tab_name().as_ref(), "Untitled-1");
+        assert_eq!(second.read(cx).tab_name().as_ref(), "Untitled-2");
+        assert!(!first.read(cx).dirty, "empty, it closes without asking");
+    });
+    cx.update(|w, cx| first.update(cx, |e, cx| e.state.update(cx, |s, cx| s.insert("hello", w, cx))));
+    cx.run_until_parked();
+    cx.update(|_, cx| assert!(first.read(cx).dirty, "typed in, it is unsaved"));
+    // The number of a closed one is free again.
+    let id = second.entity_id().as_u64();
+    cx.update(|_, cx| assert!(!second.read(cx).dirty, "typing in one leaves the other alone"));
+    drop(second);
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.close_editor(id, w, cx)));
+    cx.run_until_parked();
+    let third = cx.update(|w, cx| ws.update(cx, |ws, cx| ws.new_untitled(w, cx)));
+    cx.update(|_, cx| assert_eq!(third.read(cx).tab_name().as_ref(), "Untitled-2"));
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// A file deleted on disk while its tab is open keeps its tab and text, marked deleted and
+/// unsaved; saving writes it again.
+#[gpui::test]
+fn a_file_deleted_on_disk_stays_open_unsaved(cx: &mut TestAppContext) {
+    let repo = demo_repo("deleted");
+    let (model, ws, cx) = open(cx, with_repo(&repo));
+    let file = repo.join("README.md");
+    act(&model, cx, Action::OpenFile(file.clone(), None));
+    cx.run_until_parked();
+    let editor = cx.update(|_, cx| editor_for_app(&ws, &file, cx));
+    std::fs::remove_file(&file).unwrap();
+    cx.update(|w, cx| editor.update(cx, |e, cx| e.check_disk(w, cx)));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let e = editor.read(cx);
+        assert!(e.deleted && e.dirty, "deleted and unsaved");
+        assert_eq!(e.text(cx), "# demo\n", "the text stays");
+    });
+    let saved = cx.update(|_, cx| editor.update(cx, |e, cx| e.save(cx)));
+    cx.run_until_parked();
+    drop(saved);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "# demo\n", "saving writes it again");
+    cx.update(|_, cx| assert!(!editor.read(cx).deleted && !editor.read(cx).dirty));
+    // Put back by someone else, as it was: no longer deleted, nothing unsaved.
+    std::fs::remove_file(&file).unwrap();
+    cx.update(|w, cx| editor.update(cx, |e, cx| e.check_disk(w, cx)));
+    cx.run_until_parked();
+    std::fs::write(&file, "# demo\n").unwrap();
+    cx.update(|w, cx| editor.update(cx, |e, cx| e.check_disk(w, cx)));
+    cx.run_until_parked();
+    cx.update(|_, cx| assert!(!editor.read(cx).deleted && !editor.read(cx).dirty));
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// A file from outside the project opens beside its files, and is told apart from them.
+#[gpui::test]
+fn a_file_outside_the_project_is_told_apart(cx: &mut TestAppContext) {
+    let repo = demo_repo("outside");
+    let elsewhere = demo_repo("outside-elsewhere");
+    let (model, ws, cx) = open(cx, with_repo(&repo));
+    let loose = elsewhere.join("README.md");
+    act(&model, cx, Action::OpenFile(loose.clone(), None));
+    act(&model, cx, Action::OpenFile(repo.join("status.rs"), None));
+    cx.run_until_parked();
+    cx.update(|w, _| w.refresh());
+    cx.run_until_parked();
+    assert!(crate::model::outside_project(&loose));
+    assert!(!crate::model::outside_project(&repo.join("status.rs")));
+    // The project did not change.
+    cx.update(|_, cx| assert_eq!(ws.read(cx).model.read(cx).project_root(), Some(repo.clone())));
+    let _ = std::fs::remove_dir_all(repo);
+    let _ = std::fs::remove_dir_all(elsewhere);
 }

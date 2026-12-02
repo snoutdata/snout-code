@@ -33,6 +33,10 @@ impl Keep<'_> {
     fn editor_stays(&self, info: &Value) -> bool {
         let Some(project) = self.project else { return false };
         let Some(path) = info.get("path").and_then(Value::as_str).map(Path::new) else { return false };
+        // A new file not saved yet (Untitled-N) has its text with it: it stays with its project.
+        if info.get("untitled").is_some() {
+            return self.own;
+        }
         // A library class shown from a build of the project.
         if info.get("classFile").is_some() {
             return info.get("root").and_then(Value::as_str).is_some_and(|r| {
@@ -132,6 +136,7 @@ pub fn editor_files(state: &Value, editor: &str) -> Vec<PathBuf> {
                 if map.get("panel_name").and_then(Value::as_str) == Some(editor)
                     && let Some(path) = map.get("info").and_then(|i| i.get("panel")).and_then(|p| p.get("path"))
                     && let Some(path) = path.as_str().map(PathBuf::from)
+                    && !path.as_os_str().is_empty()
                     && !out.contains(&path)
                 {
                     out.push(path);

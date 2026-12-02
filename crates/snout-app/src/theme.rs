@@ -198,7 +198,14 @@ impl Palette {
 
     /// Where the title bar's wash starts, on its left: the accent, faintly. `None` in Classic.
     pub fn title_wash(&self) -> Option<Hsla> {
-        self.tinted.then(|| mix(self.accent, if self.dark { 0.20 } else { 0.16 }, self.title_bg))
+        self.tinted.then(|| mix(self.accent, if self.dark { 0.20 } else { 0.16 }, self.frame()))
+    }
+
+    /// The window's frame, round the islands the panes sit on: the title bar, the stripes,
+    /// the status bar and the gaps between panes. A step below the editor in dark, below the
+    /// tool windows in light, so every island stands off it.
+    pub fn frame(&self) -> Hsla {
+        if self.dark { mix(hex(0x000000), 0.38, self.panel) } else { mix(hex(0x000000), 0.055, self.ground) }
     }
 
     /// A tile or badge of `color` that [`Palette::on_badge`] letters read on (WCAG AA).

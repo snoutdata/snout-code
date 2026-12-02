@@ -681,6 +681,49 @@ sleep 30
                     greeter.update(cx, |e, cx| e.set_diagnostics(diags, cx));
                 })
                 .unwrap();
+                // Files of their own beside the project's: one from elsewhere (its folder after its
+                // name), one deleted on disk (struck through), and a new one, Untitled-1.
+                if name.contains("loose") {
+                    let elsewhere = std::env::temp_dir().join(format!("snout-shot-notes-{}", std::process::id()));
+                    std::fs::create_dir_all(&elsewhere).unwrap();
+                    let notes = elsewhere.join("notes.txt");
+                    std::fs::write(&notes, "Things to look at\n").unwrap();
+                    open(&mut cx, Action::OpenFile(notes, None));
+                    cx.run_until_parked();
+                    std::fs::remove_file(repo.join("build.gradle.kts")).unwrap();
+                    cx.update_window(handle.into(), |_, window, cx| {
+                        let ws = ws.read(cx);
+                        for e in ws.editors(cx) {
+                            e.update(cx, |e, cx| e.check_disk(window, cx));
+                        }
+                    })
+                    .unwrap();
+                    cx.run_until_parked();
+                    cx.update_window(handle.into(), |_, window, cx| {
+                        ws.update(cx, |ws, cx| {
+                            let e = ws.new_untitled(window, cx);
+                            e.update(cx, |e, cx| e.state.update(cx, |s, cx| s.insert("scratch", window, cx)));
+                        })
+                    })
+                    .unwrap();
+                }
+                // The quick tour, at its step `tour-<n>-…`.
+                if let Some(step) = name.strip_prefix("tour-").and_then(|r| r.split('-').next()?.parse::<usize>().ok())
+                {
+                    cx.run_until_parked();
+                    cx.update_window(handle.into(), |_, window, cx| {
+                        ws.update(cx, |ws, cx| ws.start_tour(window, cx));
+                    })
+                    .unwrap();
+                    for _ in 0..step {
+                        cx.run_until_parked();
+                        cx.update_window(handle.into(), |_, window, cx| {
+                            let tour = ws.read(cx).tour().cloned().unwrap();
+                            tour.update(cx, |t, cx| t.next(window, cx));
+                        })
+                        .unwrap();
+                    }
+                }
                 // The editor's right-click menu, its Refactor submenu open.
                 if name.contains("editor-menu") {
                     cx.update_window(handle.into(), |_, window, cx| {
@@ -3520,6 +3563,12 @@ sleep 30
         }
         shot("editor-dark", ThemeChoice::Dark, Activity::Project, Some(Select::Editor));
         shot("editor-light", ThemeChoice::Light, Activity::Project, Some(Select::Editor));
+        shot("loose-files-dark", ThemeChoice::Dark, Activity::Project, Some(Select::Editor));
+        shot("loose-files-light", ThemeChoice::Light, Activity::Project, Some(Select::Editor));
+        for step in 0..8 {
+            shot(&format!("tour-{step}-dark"), ThemeChoice::Dark, Activity::Project, Some(Select::Editor));
+        }
+        shot("tour-3-light", ThemeChoice::Light, Activity::Project, Some(Select::Editor));
         shot("palette-dark", ThemeChoice::Dark, Activity::Project, Some(Select::Editor));
         shot("editor-menu-dark", ThemeChoice::Dark, Activity::Project, Some(Select::Editor));
         shot("editor-menu-light", ThemeChoice::Light, Activity::Project, Some(Select::Editor));

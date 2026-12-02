@@ -14,6 +14,7 @@ actions!(
     [
         RecentFiles,
         NewFile,
+        NewProjectFile,
         OpenFile,
         About,
         Quit,
@@ -46,6 +47,7 @@ actions!(
         Source,
         Issues,
         Website,
+        TakeTour,
         CheckForUpdates,
         ReleaseNotes,
         RestartToUpdate,
@@ -260,6 +262,7 @@ fn fixed_commands() -> Vec<(String, Box<dyn gpui::Action>)> {
         (t!("cmd-go-to-file"), Box::new(GoToFile)),
         (t!("cmd-recent-files"), Box::new(RecentFiles)),
         (t!("cmd-new-file"), Box::new(NewFile)),
+        (t!("cmd-new-project-file"), Box::new(NewProjectFile)),
         (t!("cmd-open-file"), Box::new(OpenFile)),
         (t!("cmd-go-to-class"), Box::new(GoToClass)),
         (t!("cmd-go-to-line"), Box::new(GoToLine)),
@@ -534,6 +537,7 @@ pub fn bar(
         Menu::new(t!("menu-file")).items(
             [
                 MenuItem::action(t!("cmd-new-file"), NewFile),
+                MenuItem::action(t!("cmd-new-project-file"), NewProjectFile),
                 MenuItem::action(t!("cmd-new-project"), NewProject),
                 MenuItem::action(t!("cmd-open-project"), Open),
                 MenuItem::action(t!("cmd-open-file"), OpenFile),
@@ -775,6 +779,7 @@ pub fn bar(
             .items([MenuItem::action(t!("cmd-minimize"), Minimize), MenuItem::action(zoom, Zoom)]),
         Menu::new(t!("menu-help")).items(
             [
+                MenuItem::action(t!("cmd-take-a-quick-tour"), TakeTour),
                 MenuItem::action(t!("cmd-snoutcode-on-github"), Source),
                 MenuItem::action(t!("cmd-report-an-issue"), Issues),
                 MenuItem::action(t!("cmd-snoutdata-website"), Website),

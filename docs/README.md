@@ -4,7 +4,7 @@ SnoutCode is a native IDE for Java, Gradle, Maven and Spring Boot, for TypeScrip
 
 ## Start here
 
-- [Getting started](getting-started.md): install SnoutCode, the first launch, and the Java it needs (none, to start).
+- [Getting started](getting-started.md): install SnoutCode, the first launch and its quick tour, and the Java it needs (none, to start).
 - [SnoutCode on Linux](linux.md): the .deb and the Arch Linux package, the menus in the window, the Linux keys, and where settings live.
 - [SnoutCode on Windows](windows.md): the Microsoft Store or the installer, the menus in the window, the keys, the terminals, and where settings live.
 - [Projects](projects.md): open, close and reopen projects, the Project view, and the New Project wizard.
@@ -15,7 +15,7 @@ SnoutCode is a native IDE for Java, Gradle, Maven and Spring Boot, for TypeScrip
 
 ## Writing code
 
-- [Editor](editor.md): tabs, editing, finding and replacing text across files, finding files, Search Everywhere and the command palette.
+- [Editor](editor.md): tabs, new and outside files, editing, finding and replacing text across files, finding files, Search Everywhere and the command palette.
 - [Searching](search.md): what every search box understands (word starts, `*`, folders, a line to open at), and the order results come in.
 - [Java](java.md): completion, navigation, find references, rename, quick fixes, formatting, problems, and the engine's readiness.
 - [Scala](scala.md): highlighting, completion, navigation, rename and problems in Scala files, through Metals, for Gradle builds that mix Java and Scala.

@@ -168,6 +168,8 @@ impl Workspace {
             let has_project = name.is_some();
             Trigger(
                 bar_button("title-project", &p)
+                    .relative()
+                    .child(crate::tour::anchor("title-project"))
                     .child(badge)
                     .child(
                         div()
@@ -415,13 +417,24 @@ impl Workspace {
                 )))
                 .child(div().flex_none().w(px(4.)))
             })
-            .child(div().flex_none().child(run_config))
-            .child(run_button)
-            .child(debug_button)
+            .child(
+                div()
+                    .flex_none()
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .child(crate::tour::anchor("title-run-group"))
+                    .child(div().flex_none().child(run_config))
+                    .child(run_button)
+                    .child(debug_button),
+            )
             .children(stop_button)
             .child(div().w(px(6.)))
             .child(
                 icon_button("title-search", Icon::Search, ts!("title-search-everywhere-a"), true, &p)
+                    .relative()
+                    .child(crate::tour::anchor("title-search"))
                     .on_click(cx.listener(|this, _, w, cx| this.search_everywhere(w, cx))),
             )
             .child(
@@ -438,17 +451,15 @@ impl Workspace {
                 }
             })
             .h(px(TITLE_H))
-            .bg(p.title_bg)
+            .bg(p.frame())
             .when_some(p.title_wash(), |d, tint| {
-                // The accent washes in from the left, fading into the bar.
+                // The accent washes in from the left, fading into the frame.
                 d.bg(gpui::linear_gradient(
                     90.,
                     gpui::linear_color_stop(tint, 0.),
-                    gpui::linear_color_stop(p.title_bg, 0.35),
+                    gpui::linear_color_stop(p.frame(), 0.35),
                 ))
             })
-            .border_b_1()
-            .border_color(mix(p.border, 0.6, p.ground))
             .text_size(px(crate::look::BODY))
             .text_color(p.fg)
             .child(

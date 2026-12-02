@@ -1,5 +1,6 @@
-//! The dock's look: GPUI Kit's dock skin, wrapped. Each tab group sits in a rounded pane
-//! on the ground colour, as the Git view's panes do, and the center's tab groups get the
+//! The dock's look: GPUI Kit's dock skin, wrapped. Each tab group is an island: a pane with
+//! rounded corners standing off the window's frame colour, a gap of it between neighbours and
+//! no hairlines (the gap is where a split is dragged). The center's tab groups get the
 //! editor's own tab bar: a file icon, the name (in italics for the preview tab), a dot
 //! while the file has unsaved changes, a close button on hover, a double click to keep a
 //! preview, and a middle click to close. Pinned tabs stay at the front, a pin in place of
@@ -18,8 +19,8 @@ use gpui::{
 };
 use gpui_base::ResizeHandleContext;
 use gpui_component::dock::{
-    BasePanelView, DockArea, DockAreaRenderer, DockContext, DockSkin, DragPanel, DropIndicator, NodeId, PanelHandle,
-    PanelId, PanelState, TabGroupContext, TabGroupRenderer,
+    BasePanelView, DockArea, DockAreaRenderer, DockContext, DockPlacement, DockSkin, DragPanel, DropIndicator, NodeId,
+    PanelHandle, PanelId, PanelState, TabGroupContext, TabGroupRenderer,
 };
 
 use crate::components::{ContextMenuExt as _, PopupMenu};
@@ -48,24 +49,30 @@ struct Skin {
 
 impl DockAreaRenderer for Skin {
     fn frame(&self, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        self.inner.frame(window, cx)
+        self.inner.frame(window, cx).bg(palette(cx).frame()).px(px(ISLAND_GAP))
     }
 
     fn split_frame(&self, node: NodeId, axis: Axis, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        self.inner.split_frame(node, axis, window, cx).bg(palette(cx).ground)
+        self.inner.split_frame(node, axis, window, cx).bg(palette(cx).frame())
     }
 
     fn center_frame(&self, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        self.inner.center_frame(window, cx).bg(palette(cx).ground)
+        self.inner.center_frame(window, cx).bg(palette(cx).frame())
     }
 
-    fn render_split_handle(
-        &self,
-        handle: &ResizeHandleContext,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<AnyElement> {
-        self.inner.render_split_handle(handle, window, cx)
+    /// No hairline: the gap between the islands is the handle. While it is hovered or dragged
+    /// it shows, in the accent.
+    fn render_split_handle(&self, handle: &ResizeHandleContext, _: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        let p = palette(cx);
+        let shown = !matches!(handle.state(), gpui_base::ResizeHandleState::Idle);
+        let line = div().flex_none().when(shown, |d| d.bg(p.accent.opacity(0.6)));
+        Some(
+            match handle.axis() {
+                Axis::Horizontal => line.w(px(1.)).h_full(),
+                _ => line.h(px(1.)).w_full(),
+            }
+            .into_any_element(),
+        )
     }
 
     fn render_dock(&self, dock: &DockContext, content: AnyElement, window: &mut Window, cx: &mut App) -> AnyElement {
@@ -73,7 +80,34 @@ impl DockAreaRenderer for Skin {
         if !dock.is_open() {
             return div().into_any_element();
         }
-        self.inner.render_dock(dock, content, window, cx)
+        let place = dock.placement();
+        // A side dock ends above the closed bottom dock's strip, which the window cuts off: its
+        // island's bottom corners show.
+        let lift = matches!(place, DockPlacement::Left | DockPlacement::Right) && BOTTOM_CLOSED.get();
+        let content = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .when(lift, |d| d.pb(px(crate::workspace::CLOSED_BOTTOM_STRIP)))
+            .child(div().flex_1().min_h_0().child(content))
+            .into_any_element();
+        // The edge's handle draws a hairline over the island's edge, which is the frame's: a band
+        // of the frame over it keeps the gap clean (the pointer still finds the handle).
+        let band = div().absolute().bg(palette(cx).frame());
+        let band = match place {
+            DockPlacement::Left => band.top_0().bottom_0().right_0().w(px(ISLAND_GAP)),
+            DockPlacement::Right => band.top_0().bottom_0().left_0().w(px(ISLAND_GAP)),
+            _ => band.left_0().right_0().top_0().h(px(ISLAND_GAP)),
+        };
+        div()
+            .size_full()
+            .relative()
+            .flex()
+            .child(self.inner.render_dock(dock, content, window, cx))
+            .child(band)
+            .into_any_element()
     }
 
     fn build_placeholder(
@@ -105,17 +139,85 @@ fn is_side(group: &TabGroupContext, cx: &App) -> bool {
     group.active_panel().is_some_and(|p| p.panel_name(cx) == "Side")
 }
 
+thread_local! {
+    /// The bottom dock is closed: the window cuts off the strip it keeps (see the workspace's
+    /// `dock_area`), so the side docks end above it.
+    pub static BOTTOM_CLOSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Half the gap between two islands (each island's border of the frame colour), and their corners.
+const ISLAND_GAP: f32 = 3.;
+const ISLAND_RADIUS: f32 = 8.;
+
+/// The island's rounded corners, drawn over what is in it: GPUI clips to rectangles only, so a
+/// tab bar or a list with a background of its own would square them off. Each corner is a
+/// cap of the frame colour, a ring's quarter cut to the corner's square: the element's two
+/// top corners, its two bottom ones, or all four.
+fn island_corners(top: bool, bottom: bool) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| {},
+        move |b, _, window, cx| {
+            let p = palette(cx);
+            let frame = p.frame();
+            let r = px(ISLAND_RADIUS);
+            let (left, right) = (b.origin.x, b.origin.x + b.size.width - r);
+            let rows = [top.then_some(true), bottom.then_some(false)];
+            for (x, top) in rows.into_iter().flatten().flat_map(|t| [(left, t), (right, t)]) {
+                let y = if top { b.origin.y } else { b.origin.y + b.size.height - r };
+                let corner = gpui::Bounds::new(gpui::point(x, y), gpui::size(r, r));
+                // A ring round a box the island's corner rounds, its inner edge the curve:
+                // only the part in the corner's square is drawn.
+                let ring = r;
+                let ring_top = if top { b.origin.y - ring } else { b.origin.y + b.size.height - r * 2. - ring };
+                let outer = gpui::Bounds::new(
+                    gpui::point(left - ring, ring_top),
+                    gpui::size(b.size.width + ring * 2., r * 2. + ring * 2.),
+                );
+                window.with_content_mask(Some(gpui::ContentMask { bounds: corner }), |window| {
+                    window.paint_quad(gpui::quad(
+                        outer,
+                        r + ring,
+                        // Clear, but of the ring's colour: clear black darkens the curve's edge.
+                        frame.opacity(0.),
+                        // Half a pixel under the edge line drawn below, so no seam shows.
+                        ring + px(0.5),
+                        frame,
+                        Default::default(),
+                    ));
+                });
+            }
+            // The island's edge, a thin line round it, corners and all: the part of it in
+            // these bounds (the rounded box goes on past a side it does not round).
+            let past = r * 4.;
+            let y = if top { b.origin.y } else { b.origin.y - past };
+            let h = b.size.height + if top { px(0.) } else { past } + if bottom { px(0.) } else { past };
+            let edge = gpui::Bounds::new(gpui::point(b.origin.x, y), gpui::size(b.size.width, h));
+            window.with_content_mask(Some(gpui::ContentMask { bounds: b }), |window| {
+                window.paint_quad(gpui::quad(edge, r, p.border.opacity(0.), px(1.), p.border, Default::default()));
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
 impl TabGroupRenderer for Group {
     fn frame(&self, group: &TabGroupContext, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         let p = palette(cx);
         let frame = self.inner.frame(group, window, cx);
-        if is_side(group, cx) {
-            return frame.bg(p.ground);
-        }
-        // Flush, on hairline separators: the editor on its own ground, tool windows on the
-        // chrome's.
-        let bg = if is_editor_group(group, cx) { p.panel } else { p.ground };
-        frame.bg(bg).overflow_hidden()
+        // An island: the editor on its own ground, tool windows (and the Project view) on the
+        // chrome's, its edge a band of the frame with rounded corners inside it.
+        let editor = is_editor_group(group, cx);
+        let bg = if editor { p.panel } else { p.ground };
+        frame
+            .relative()
+            .bg(bg)
+            .border(px(ISLAND_GAP))
+            .border_color(p.frame())
+            .overflow_hidden()
+            .when(editor, |d| d.child(crate::tour::anchor("editor")))
     }
 
     fn content_frame(&self, group: &TabGroupContext, window: &mut Window, cx: &mut App) -> Stateful<Div> {
@@ -123,13 +225,16 @@ impl TabGroupRenderer for Group {
     }
 
     fn render_tab_bar(&self, group: &TabGroupContext, window: &mut Window, cx: &mut App) -> AnyElement {
-        if is_editor_group(group, cx) {
+        let bar = if is_editor_group(group, cx) {
             tab_bar(group, window, cx)
         } else if is_side(group, cx) {
             self.inner.render_tab_bar(group, window, cx)
         } else {
             tool_header(group, cx)
-        }
+        };
+        // The Project view draws no tab bar: its content rounds all four corners.
+        let side = is_side(group, cx);
+        div().flex_none().w_full().relative().child(bar).child(island_corners(!side, false)).into_any_element()
     }
 
     fn render_active_panel(
@@ -139,7 +244,18 @@ impl TabGroupRenderer for Group {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        self.inner.render_active_panel(panel, group, window, cx)
+        // A flex item of the content's column, so its height is the region's (a percentage of
+        // a flex-grown parent resolves to nothing).
+        div()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .child(self.inner.render_active_panel(panel, group, window, cx))
+            .child(island_corners(is_side(group, cx), true))
+            .into_any_element()
     }
 
     fn render_drop_indicator(&self, indicator: DropIndicator, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
@@ -149,6 +265,13 @@ impl TabGroupRenderer for Group {
     fn render_empty(&self, group: &TabGroupContext, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
         self.inner.render_empty(group, window, cx)
     }
+}
+
+/// A folder as a tab shows it after a file's name: `~/notes` as it is, a deeper one as its
+/// last folder (`…/notes`), the tooltip having the whole path.
+fn short_folder(shown: &str) -> String {
+    let parts: Vec<&str> = shown.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
+    if parts.len() <= 2 { shown.to_owned() } else { format!("…/{}", parts[parts.len() - 1]) }
 }
 
 /// The editor tab a dock panel is, if it is one.
@@ -313,7 +436,6 @@ fn tab_bar(group: &TabGroupContext, window: &mut Window, cx: &mut App) -> AnyEle
         .w_full()
         .flex()
         .items_end()
-        .bg(p.ground)
         .border_b_1()
         .border_color(p.border)
         .child(
@@ -354,7 +476,7 @@ fn tab(
     let (name, dirty, preview, path, reviews, agent_dot, pinned) = match &editor {
         Some(e) => {
             let e = e.read(cx);
-            (e.name(), e.dirty, e.preview, Some(e.path.clone()), e.review_count(), e.agent_dot(cx), e.pinned)
+            (e.tab_name(), e.dirty, e.preview, Some(e.path.clone()), e.review_count(), e.agent_dot(cx), e.pinned)
         }
         None => (
             PanelHandle::of(panel)
@@ -368,6 +490,16 @@ fn tab(
             false,
         ),
     };
+    let deleted = editor.as_ref().is_some_and(|e| e.read(cx).deleted);
+    // A file of its own, beside the project's: its folder after its name, dimmed, as the
+    // tooltip has its whole path.
+    let home = crate::host::host(cx).info().home.clone();
+    let loose = path.as_ref().filter(|p| crate::model::outside_project(p));
+    let folder = loose.and_then(|p| p.parent()).map(|d| short_folder(&crate::welcome::tilde(d, &home)));
+    let tip = path.as_ref().filter(|p| !p.as_os_str().is_empty()).map(|p| {
+        let shown = crate::welcome::tilde(p, &home);
+        if deleted { t!("tabs-deleted-tip", path = shown) } else { shown }
+    });
     // Every editor tab closes, the last one too (the dock would keep its last panel).
     let closable = editor.is_some() || group.is_panel_closable(panel.panel_id(cx), cx);
     let hover_bg = p.button_hover;
@@ -478,8 +610,27 @@ fn tab(
                 .text_ellipsis()
                 .whitespace_nowrap()
                 .when(preview, |d| d.italic())
+                .when(deleted, |d| d.line_through().text_color(p.fg_dim))
                 .child(name.clone()),
         )
+        .when(deleted, |d| d.child(div().flex_none().text_size(px(11.)).text_color(p.error).child(ts!("tabs-deleted"))))
+        .when_some(folder, |d, folder| {
+            d.child(
+                div()
+                    .min_w_0()
+                    .flex_shrink(2.)
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .whitespace_nowrap()
+                    .text_size(px(11.))
+                    .text_color(p.fg_dim)
+                    .child(folder),
+            )
+        })
+        .when_some(tip, |d, tip| {
+            let tip = SharedString::from(tip);
+            d.tooltip(move |w, cx| gpui_component::tooltip::Tooltip::new(tip.clone()).build(w, cx))
+        })
         // An agent writing here: its dot, pulsing; one that changed the file: its dot, until
         // the change is reviewed.
         .when_some(agent_dot, |d, (color, live)| {
@@ -750,4 +901,15 @@ fn tool_header(group: &TabGroupContext, cx: &mut App) -> AnyElement {
 /// The id a panel has in the dock.
 pub fn panel_id<T: 'static>(entity: &Entity<T>) -> PanelId {
     PanelId::from(entity.entity_id())
+}
+
+#[cfg(test)]
+mod short_folder_tests {
+    #[test]
+    fn a_deep_folder_shows_its_last_name() {
+        assert_eq!(super::short_folder("~/notes"), "~/notes");
+        assert_eq!(super::short_folder("~"), "~");
+        assert_eq!(super::short_folder("/var/folders/bt/T/scratch"), "…/scratch");
+        assert_eq!(super::short_folder("~/dev/shop"), "…/shop");
+    }
 }

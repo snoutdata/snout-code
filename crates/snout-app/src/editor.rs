@@ -336,6 +336,12 @@ pub struct EditorPanel {
     pub soft_wrap: bool,
     /// The file changed on disk while the tab had changes of its own.
     pub conflict: bool,
+    /// The file was deleted on disk (in Finder, by Git, by a tool) while its tab was open: the
+    /// tab keeps its text, unsaved, and saving writes the file again.
+    pub deleted: bool,
+    /// A new file not saved yet (⌘N), by its number: Untitled-N. It has no path; saving
+    /// asks where to put it.
+    pub untitled: Option<usize>,
     /// The file's modification time and length when last read or written.
     disk: Option<(SystemTime, u64)>,
     /// The frames around the bracket at the caret and its match.
@@ -528,7 +534,7 @@ impl EditorPanel {
                     if this.live.is_none() {
                         // Compared in place: no copy of a large file on every keystroke.
                         let text = state.read(cx).text();
-                        let dirty = text.len() != this.saved.len() || *text != this.saved.as_str();
+                        let dirty = this.deleted || text.len() != this.saved.len() || *text != this.saved.as_str();
                         if dirty {
                             // Editing keeps a preview tab.
                             this.preview = false;
@@ -598,6 +604,8 @@ impl EditorPanel {
             error: None,
             soft_wrap: defaults.soft_wrap,
             conflict: false,
+            deleted: false,
+            untitled: None,
             disk: None,
             brackets: Some(brackets),
             bracket_pair: None,
@@ -1017,7 +1025,29 @@ impl EditorPanel {
             let (now, text) = look.await;
             this.update_in(cx, |this, window, cx| {
                 this.checking = false;
-                if this.path != path || this.loading || this.conflict || now.is_none() || now == this.disk {
+                if this.path != path || this.loading || this.conflict {
+                    return false;
+                }
+                // Gone from disk: the tab keeps the text, unsaved, as it was.
+                if now.is_none() {
+                    if this.on_disk && !this.deleted {
+                        this.deleted = true;
+                        this.dirty = true;
+                        this.disk = None;
+                        cx.emit(EditorEvent::Changed);
+                        cx.notify();
+                        return true;
+                    }
+                    return false;
+                }
+                // Back on disk: unsaved only if it differs from what came back.
+                if this.deleted {
+                    this.deleted = false;
+                    this.on_disk = true;
+                    this.dirty = this.text(cx) != this.saved;
+                    cx.notify();
+                }
+                if now == this.disk {
                     return false;
                 }
                 this.disk = now;
@@ -1172,6 +1202,9 @@ impl EditorPanel {
         if self.class_file.is_some() || self.loading {
             return Task::ready(!self.dirty);
         }
+        if self.untitled.is_some() {
+            return self.save_untitled(cx);
+        }
         let text = self.state.read(cx).value().to_string();
         let (host, path, data) = (crate::host::host(cx), self.path.clone(), text.clone());
         let write = cx.background_executor().spawn(async move {
@@ -1190,6 +1223,51 @@ impl EditorPanel {
                 }
                 let ok = written.is_ok();
                 this.saved_as(text, written, cx);
+                ok
+            })
+            .unwrap_or(false)
+        })
+    }
+
+    /// Save a new file (Untitled-N): the system's save dialog asks for its name and folder (the
+    /// project's, to start), and the tab becomes that file. Cancelled, it stays unsaved.
+    fn save_untitled(&mut self, cx: &mut Context<Self>) -> Task<bool> {
+        let start = crate::lang::hub(cx)
+            .and_then(|h| h.read(cx).model.read(cx).project_root())
+            .unwrap_or_else(|| crate::host::host(cx).info().home.clone());
+        let name = self.tab_name().to_string();
+        let asked = cx.prompt_for_new_path(&start, Some(&name));
+        let host = crate::host::host(cx);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = asked.await else { return false };
+            let Ok(text) = this.update(cx, |this, cx| this.text(cx)) else { return false };
+            let write = cx.background_executor().spawn({
+                let (host, path, text) = (host.clone(), path.clone(), text.clone());
+                async move {
+                    host.write(&path, text.as_bytes())?;
+                    let root = path.ancestors().skip(1).find(|d| host.exists(&d.join(".git"))).map(Path::to_owned);
+                    Ok::<_, std::io::Error>((disk_stamp(&*host, &path), root))
+                }
+            });
+            let written = write.await;
+            this.update(cx, |this, cx| {
+                let ok = written.is_ok();
+                let written = written.map(|(disk, root)| {
+                    // The tab is the file now: its name, its language, its server.
+                    this.untitled = None;
+                    this.path = path.clone();
+                    this.root = root;
+                    this.on_disk = true;
+                    this.gutter_pad = run_gutter::gutter_pad(&path);
+                    let language = language_for(&path);
+                    this.state.update(cx, |s, cx| s.set_highlighter(language, cx));
+                    disk
+                });
+                this.saved_as(text, written, cx);
+                if ok {
+                    this.refresh_head(cx);
+                    this.attach_lang(cx);
+                }
                 ok
             })
             .unwrap_or(false)
@@ -1217,6 +1295,7 @@ impl EditorPanel {
                     let path = self.path.clone();
                     runs.update(cx, |r, cx| r.scala_changed(&path, cx));
                 }
+                self.deleted = false;
                 // Typed on while it was written: still dirty.
                 let now = self.state.read(cx).text();
                 self.dirty = now.len() != text.len() || *now != text.as_str();
@@ -1291,6 +1370,7 @@ impl EditorPanel {
         self.saved = self.text(cx);
         self.disk = disk;
         self.on_disk = true;
+        self.deleted = false;
         self.dirty = false;
         self.conflict = false;
         cx.notify();
@@ -1322,6 +1402,14 @@ impl EditorPanel {
     /// Put the caret on `line` (from 0), at `column`, and give the editor the keyboard.
     /// Put the caret on `line` and `column` (from 0) and the view's top `scroll` pixels down,
     /// as a saved session had them, without taking the keyboard.
+    /// Be the new file Untitled-`n` again, with the `text` it had (unsaved, if there is any).
+    pub fn restore_untitled(&mut self, n: usize, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.untitled = Some(n);
+        self.dirty = !text.is_empty();
+        self.state.update(cx, |s, cx| s.set_value(text, window, cx));
+        cx.notify();
+    }
+
     pub fn restore_view(&mut self, line: u32, column: u32, scroll: f32, cx: &mut Context<Self>) {
         // The view scrolls once it has been laid out (see `render`).
         self.pending_scroll = Some(scroll);
@@ -1367,6 +1455,14 @@ impl EditorPanel {
     /// The file's name, as its tab shows it.
     pub fn name(&self) -> SharedString {
         self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default().into()
+    }
+
+    /// The name its tab shows: the file's, or Untitled-N for a new file not saved yet.
+    pub fn tab_name(&self) -> SharedString {
+        match self.untitled {
+            Some(n) => t!("editor-untitled", n = n).into(),
+            None => self.name(),
+        }
     }
 
     /// The folders from the repository down to the file, then the file.
@@ -1567,9 +1663,11 @@ impl gpui_component::dock::BasePanel for EditorPanel {
 
     fn dump(&self, cx: &App) -> PanelState {
         let mut state = PanelState::new(PANEL_NAME);
-        let mut info = match &self.class_file {
-            Some((uri, root)) => serde_json::json!({ "path": self.path, "classFile": uri.as_str(), "root": root }),
-            None => serde_json::json!({ "path": self.path }),
+        let mut info = match (&self.class_file, self.untitled) {
+            (Some((uri, root)), _) => serde_json::json!({ "path": self.path, "classFile": uri.as_str(), "root": root }),
+            // A new file not saved yet keeps its text with the layout, to come back as it was.
+            (None, Some(n)) => serde_json::json!({ "path": "", "untitled": n, "text": self.text(cx) }),
+            (None, None) => serde_json::json!({ "path": self.path }),
         };
         // Where the caret and the view were, to come back to them.
         let s = self.state.read(cx);
@@ -1596,11 +1694,11 @@ impl gpui::Focusable for EditorPanel {
 
 impl gpui_component::dock::Panel for EditorPanel {
     fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.name()
+        EditorPanel::tab_name(self)
     }
 
     fn tab_name(&self, _: &App) -> Option<SharedString> {
-        Some(self.name())
+        Some(EditorPanel::tab_name(self))
     }
 
     fn inner_padding(&self, _: &App) -> bool {
@@ -1624,6 +1722,17 @@ pub fn saved_view(state: &PanelState) -> Option<(u32, u32, f32)> {
             let n = |k: &str| v.get(k).and_then(|n| n.as_u64()).and_then(|n| u32::try_from(n).ok());
             let scroll = v.get("scroll").and_then(|s| s.as_f64()).unwrap_or(0.) as f32;
             Some((n("line")?, n("column").unwrap_or(0), scroll.max(0.)))
+        }
+        _ => None,
+    }
+}
+
+/// The number and text of a new file not saved yet (Untitled-N) in a saved layout.
+pub fn saved_untitled(state: &PanelState) -> Option<(usize, String)> {
+    match &state.info {
+        PanelInfo::Panel(v) => {
+            let n = v.get("untitled").and_then(|n| n.as_u64()).and_then(|n| usize::try_from(n).ok())?;
+            Some((n, v.get("text").and_then(|t| t.as_str()).unwrap_or_default().to_owned()))
         }
         _ => None,
     }
@@ -1947,7 +2056,7 @@ pub fn confirm_close(
     then: impl FnOnce(&mut Window, &mut App) + 'static,
 ) {
     let Some(editor) = editor.filter(|e| e.read(cx).dirty) else { return then(window, cx) };
-    let name = editor.read(cx).name();
+    let name = editor.read(cx).tab_name();
     let answer = window.prompt(
         PromptLevel::Warning,
         &t!("editor-do-you-want-to-save-the-changes-you", name = name.to_string()),

@@ -59,6 +59,7 @@ pub mod system_open;
 pub mod tabs;
 pub mod theme;
 pub mod tool_windows;
+pub mod tour;
 pub mod ui;
 pub mod updates;
 pub mod welcome;
@@ -251,6 +252,8 @@ pub fn run() {
         cx.set_global(host::HostGlobal(snout_host::from_env()));
         // Quitting hides the app and exits it (the tests keep their process).
         cx.set_global(workspace::quit::RealQuit);
+        // The quick tour shows the first project round (never in the tests).
+        cx.set_global(tour::AutoStart);
         let store = Store::for_user();
         let settings = store.as_ref().map(Store::load).unwrap_or_default();
         // The interface's language, before anything is drawn (the tests stay in English).

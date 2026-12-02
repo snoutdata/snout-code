@@ -83,6 +83,21 @@ You can also drag a folder from Finder onto the window to open it.
 After that, SnoutCode opens the project you had open last, with its editor tabs as you left
 them. See [Projects](projects.md) for opening, switching and closing projects.
 
+### The quick tour
+
+The first time a project opens, a short tour shows you round the window: eight cards, each
+lighting up the part it talks about while the rest of the window dims. They cover the project
+and branch in the title bar, the Project and Git stripe, the editor, Run and Debug, the tool
+windows, the agent console and Search Everywhere.
+
+- **Next** (or → and Return) goes on, **‹** (or ←) goes back.
+- **Skip**, Esc or a click outside the card ends it.
+- It starts by itself only once. **Help ▸ Take a Quick Tour** runs it again whenever you like.
+
+![The quick tour](images/getting-started-tour.png)
+
+*The tour's fourth card, on the editor.*
+
 ### The menus
 
 On Linux and Windows the menus are in the window's title bar (see [The window](linux.md#the-window)

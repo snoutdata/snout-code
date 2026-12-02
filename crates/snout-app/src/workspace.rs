@@ -100,6 +100,8 @@ pub struct Workspace {
     pub status: Entity<StatusBar>,
     /// What an update has to say, at the window's bottom right.
     update_toast: Entity<crate::updates::UpdateToast>,
+    /// The quick tour, while it runs.
+    tour: Option<Entity<crate::tour::Tour>>,
     /// The language servers.
     pub hub: Entity<crate::lang::LangHub>,
     /// The bottom dock's Problems and References tabs.
@@ -315,6 +317,8 @@ fn restore_layout(
         if let Some((uri, root)) = class_file {
             let loading = "// Loading the class from the Java server…\n".to_owned();
             editor.update(cx, |e, cx| e.show_class_file(uri, root, loading, window, cx));
+        } else if let Some((n, text)) = crate::editor::saved_untitled(ctx.state()) {
+            editor.update(cx, |e, cx| e.restore_untitled(n, text, window, cx));
         } else if let Some((line, column, scroll)) = crate::editor::saved_view(ctx.state()) {
             editor.update(cx, |e, cx| e.restore_view(line, column, scroll, cx));
         }
@@ -632,6 +636,7 @@ impl Workspace {
             head: None,
             status,
             update_toast,
+            tour: None,
             hub,
             problems,
             references,
@@ -856,7 +861,7 @@ impl Workspace {
             return true;
         }
         let message = match dirty.as_slice() {
-            [one] => t!("workspace-do-you-want-to-save-the-changes-you", one = (one.read(cx).name()).to_string()),
+            [one] => t!("workspace-do-you-want-to-save-the-changes-you", one = (one.read(cx).tab_name()).to_string()),
             many => t!("workspace-do-you-want-to-save-the-changes-you-2", count = (many.len()).to_string()),
         };
         let answer = window.prompt(
@@ -1108,6 +1113,10 @@ impl Workspace {
     /// The other editor tabs showing the same file as `editor`.
     fn twins_of(&self, editor: &Entity<EditorPanel>, cx: &App) -> Vec<Entity<EditorPanel>> {
         let path = &editor.read(cx).path;
+        // A new file (Untitled-N) has no path yet: each is a file of its own.
+        if path.as_os_str().is_empty() {
+            return Vec::new();
+        }
         self.editors(cx)
             .into_iter()
             .filter(|e| e.entity_id() != editor.entity_id() && &e.read(cx).path == path)
@@ -1421,6 +1430,35 @@ impl Workspace {
                 None => e.state.update(cx, |s, cx| s.focus(window, cx)),
             });
         }
+        cx.notify();
+        editor
+    }
+
+    /// A new file with no name yet (⌘N): an empty tab, Untitled-N, to type in at once. Saving
+    /// asks where it goes; closed empty, it goes without asking.
+    pub fn new_untitled(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<EditorPanel> {
+        self.editors.retain(|e| e.upgrade().is_some());
+        let taken: Vec<usize> = self.editors(cx).iter().filter_map(|e| e.read(cx).untitled).collect();
+        let n = (1..).find(|n| !taken.contains(n)).expect("a free number");
+        let editor = cx.new(|cx| EditorPanel::open(PathBuf::new(), window, cx));
+        editor.update(cx, |e, _| e.untitled = Some(n));
+        self.track_editor(&editor, window, cx);
+        let view = panel_handle(editor.clone());
+        let welcome = self.welcome.clone();
+        let welcome_id = self.tabs.welcome;
+        self.dock.update(cx, |d, cx| {
+            d.add_panel_view(view, DockPlacement::Center, None, window, cx);
+            if d.panel(welcome_id).is_some() {
+                d.remove_panel(welcome, window, cx);
+            }
+        });
+        self.set_active_editor(Some(&editor), cx);
+        if self.side.read(cx).activity == Activity::Git {
+            self.show_activity(Activity::Project, window, cx);
+        }
+        let id = PanelId::from(editor.entity_id());
+        self.dock.update(cx, |d, cx| d.select_panel(id, window, cx));
+        editor.update(cx, |e, cx| e.state.update(cx, |s, cx| s.focus(window, cx)));
         cx.notify();
         editor
     }
@@ -2323,6 +2361,21 @@ impl Render for Workspace {
                 this.ensure_project_server(cx);
             });
         }
+        // The first time a project is open in the app, the quick tour shows it round.
+        if self.tour.is_none()
+            && crate::tour::auto_start(cx)
+            && !self.model.read(cx).settings.tour_seen
+            && self.model.read(cx).project_open()
+        {
+            cx.defer_in(window, |this, window, cx| {
+                if !this.model.read(cx).settings.tour_seen {
+                    this.start_tour(window, cx);
+                }
+            });
+        }
+        // Which files are the project's, for the tabs and the breadcrumbs drawn after this.
+        let scope = self.model.read(cx).project_root().filter(|_| self.model.read(cx).project_open());
+        crate::model::set_project_scope(scope, cx);
         let p = palette(cx);
         let m = self.model.read(cx);
         let free = m.dialog.is_none();
@@ -2364,7 +2417,7 @@ impl Render for Workspace {
             .size_full()
             .flex()
             .flex_col()
-            .bg(p.ground)
+            .bg(p.frame())
             .text_color(p.fg)
             .font_family(Theme::global(cx).font_family.clone())
             .text_size(px(crate::look::ui_size(cx)))
@@ -2416,7 +2469,12 @@ impl Render for Workspace {
             .on_action(
                 cx.listener(|this, _: &crate::menus::RecentFiles, w, cx| this.open_search(Mode::RecentFiles, w, cx)),
             )
-            .on_action(cx.listener(|this, _: &crate::menus::NewFile, w, cx| this.open_search(Mode::NewFile, w, cx)))
+            .on_action(cx.listener(|this, _: &crate::menus::NewFile, w, cx| {
+                this.new_untitled(w, cx);
+            }))
+            .on_action(
+                cx.listener(|this, _: &crate::menus::NewProjectFile, w, cx| this.open_search(Mode::NewFile, w, cx)),
+            )
             .on_action(cx.listener(|this, a: &crate::menus::CloseEditorTab, w, cx| this.close_editor(a.0, w, cx)))
             .on_action(cx.listener(|this, _: &GoToClass, w, cx| this.open_classes(w, cx)))
             .on_action(cx.listener(|this, _: &SearchEverywhere, w, cx| this.search_everywhere(w, cx)))
@@ -2623,6 +2681,7 @@ impl Render for Workspace {
                 d.on_action(cx.listener(|this, _: &NavigateForward, w, cx| this.navigate_forward(w, cx)))
             })
             .on_action(cx.listener(|this, _: &CommandPalette, w, cx| this.open_palette(w, cx)))
+            .on_action(cx.listener(|this, _: &crate::menus::TakeTour, w, cx| this.start_tour(w, cx)))
             .on_action(cx.listener(|this, _: &SplitRight, w, cx| this.split_right(w, cx)))
             .on_action(cx.listener(|this, _: &CloseProject, w, cx| this.close_project(w, cx)))
             .on_action(cx.listener(|this, _: &GoToSymbol, w, cx| this.open_symbols(false, w, cx)))
@@ -2878,16 +2937,46 @@ impl Render for Workspace {
             .children(self.search.clone().map(|view| {
                 div().absolute().top(px(TITLE_H + 24.)).left_0().right_0().flex().justify_center().child(view)
             }))
+            .children(self.tour.clone())
     }
 }
 
 /// What GPUI Kit's dock keeps of a closed bottom dock (a strip for its tab bar). The
 /// stripes reopen it here, so the strip is cut off below the window's view.
-const CLOSED_BOTTOM_STRIP: f32 = 29.;
+pub(crate) const CLOSED_BOTTOM_STRIP: f32 = 29.;
 
 impl Workspace {
+    /// Starts the quick tour (Help ▸ Take a Quick Tour, and the first project's window).
+    pub fn start_tour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tour.is_none() {
+            self.show_activity(Activity::Project, window, cx);
+            self.tour = Some(crate::tour::start(window, cx));
+            cx.notify();
+        }
+    }
+
+    /// The tour is done or skipped: it goes, the keyboard comes back to the window, and it does
+    /// not start by itself again.
+    pub fn end_tour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tour = None;
+        window.focus(&self.focus, cx);
+        self.model.update(cx, |m, _| {
+            if !m.settings.tour_seen {
+                m.settings.tour_seen = true;
+                m.persist();
+            }
+        });
+        cx.notify();
+    }
+
+    /// The tour, while it runs (for the tests).
+    pub fn tour(&self) -> Option<&Entity<crate::tour::Tour>> {
+        self.tour.as_ref()
+    }
+
     fn dock_area(&self, cx: &App) -> gpui::AnyElement {
         let closed = !self.dock.read(cx).is_dock_open(DockPlacement::Bottom);
+        crate::tabs::BOTTOM_CLOSED.set(closed);
         div()
             .flex_1()
             .min_h_0()

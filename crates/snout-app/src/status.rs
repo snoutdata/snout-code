@@ -282,9 +282,19 @@ impl StatusBar {
         let editor = self.editor()?;
         let e = editor.read(cx);
         let p = palette(cx);
-        let crumbs = e.crumbs();
-        let last = crumbs.len().saturating_sub(1);
         let path = e.path.clone();
+        // A new file: its name. A file of its own beside the project: where it is, from the
+        // home folder (as the project's files go from the project).
+        let crumbs = if e.untitled.is_some() {
+            vec![e.tab_name().to_string()]
+        } else if crate::model::outside_project(&path) {
+            let home = crate::host::host(cx).info().home.clone();
+            let shown = crate::welcome::tilde(&path, &home);
+            shown.split(['/', '\\']).filter(|s| !s.is_empty()).map(str::to_owned).collect()
+        } else {
+            e.crumbs()
+        };
+        let last = crumbs.len().saturating_sub(1);
         Some(
             div()
                 .id("breadcrumbs")
@@ -301,7 +311,7 @@ impl StatusBar {
                         .items_center()
                         .gap(px(4.))
                         .when(i == last, |d| d.text_color(p.fg).child(crate::icons::file_icon(&path, 12., &p)))
-                        .when(i == 0, |d| d.child(icon(Icon::Folder, 12., p.hue(0))))
+                        .when(i == 0 && last > 0, |d| d.child(icon(Icon::Folder, 12., p.hue(0))))
                         .child(name)
                         .when(i < last, |d| d.child(icon(Icon::ChevronRight, 10., p.fg_dim)))
                 }))
@@ -739,9 +749,7 @@ impl Render for StatusBar {
             .pl(px(10.))
             .pr(px(8.))
             .h(px(26.))
-            .bg(p.status_bg)
-            .border_t_1()
-            .border_color(p.border)
+            .bg(p.frame())
             .text_size(px(12.))
             .text_color(p.fg_dim)
             .child(div().flex_1().min_w_0().child(left))

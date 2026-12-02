@@ -108,7 +108,7 @@ else, SnoutCode follows IntelliJ IDEA's keymap for Linux instead:
 | Extract Field | ⌥⇧⌘F | Ctrl+Alt+F |
 | Show Project, Git, Structure | ⌘1, ⌘2, ⌘7 | Alt+1, Alt+2, Alt+7 |
 | Go to Class… | ⌥⌘O | Ctrl+N |
-| New File… | ⌘N | Alt+Insert |
+| New File | ⌘N | Alt+Insert |
 | Move to Trash (outside text fields) | ⌘⌫ | Delete |
 | Pause Program | ⌥⌘F9 | none |
 | Toggle Breakpoint Enabled | ⌥⌘F8 | none |

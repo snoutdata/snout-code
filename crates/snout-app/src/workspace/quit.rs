@@ -74,7 +74,7 @@ impl Workspace {
                 let e = e.read(cx);
                 let root = self.model.read(cx).project_root();
                 root.and_then(|r| e.path.strip_prefix(&r).ok().map(snout_host::slash_path))
-                    .unwrap_or_else(|| e.name().to_string())
+                    .unwrap_or_else(|| e.tab_name().to_string())
             })
             .collect();
         unsaved.sort();

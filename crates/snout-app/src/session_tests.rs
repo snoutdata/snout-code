@@ -225,6 +225,32 @@ fn a_file_from_outside_the_project_comes_back_with_it(cx: &mut TestAppContext) {
     }
 }
 
+/// A new file not saved yet (Untitled-N) comes back with its text, still unsaved.
+#[gpui::test]
+fn an_untitled_file_comes_back_with_its_text(cx: &mut TestAppContext) {
+    let repo = demo_repo("session-untitled");
+    let (model, ws, vcx) = open(cx, with_repo(&repo));
+    act(&model, vcx, Action::OpenFile(repo.join("README.md"), None));
+    let e = vcx.update(|w, cx| ws.update(cx, |ws, cx| ws.new_untitled(w, cx)));
+    vcx.update(|w, cx| e.update(cx, |e, cx| e.state.update(cx, |s, cx| s.insert("draft", w, cx))));
+    vcx.run_until_parked();
+    let saved = vcx.update(|_, cx| {
+        ws.update(cx, |ws, cx| ws.save_layout(cx));
+        model.read(cx).settings.clone()
+    });
+
+    let (_, ws2, vcx2) = reopen(cx, saved);
+    let back = vcx2.update(|_, cx| ws2.read(cx).editors(cx).into_iter().find(|e| e.read(cx).untitled.is_some()));
+    let back = back.expect("the Untitled tab came back");
+    vcx2.update(|_, cx| {
+        let e = back.read(cx);
+        assert_eq!(e.tab_name().as_ref(), "Untitled-1");
+        assert_eq!(e.text(cx), "draft");
+        assert!(e.dirty, "still unsaved");
+    });
+    let _ = std::fs::remove_dir_all(repo);
+}
+
 #[gpui::test]
 fn each_project_gets_its_own_tabs_back(cx: &mut TestAppContext) {
     let a = demo_repo("session-a");

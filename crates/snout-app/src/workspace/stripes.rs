@@ -625,6 +625,7 @@ impl Workspace {
     fn tool_item(&self, tool: Tool, badge: Option<(usize, gpui::Hsla)>, cx: &mut Context<Self>) -> AnyElement {
         let p = palette(cx);
         item(tool.id(), tool.icon(), tool.tip(), self.tool_open(tool, cx), badge, tool.hue(), &p)
+            .child(crate::tour::anchor(tool.id()))
             .on_click(cx.listener(move |this, _, w, cx| this.toggle_tool(tool, w, cx)))
             .context_menu(move |menu, _, cx| move_menu(menu, tool, cx))
             .into_any_element()
@@ -682,6 +683,8 @@ impl Workspace {
         let pick = |a: Activity| cx.listener(move |this, _, w, cx| this.set_activity(a, w, cx));
         div()
             .id("left-stripe")
+            .relative()
+            .child(crate::tour::anchor("left-stripe"))
             .flex_none()
             .w(px(STRIPE_W))
             .h_full()
@@ -690,9 +693,7 @@ impl Workspace {
             .flex_col()
             .items_center()
             .gap(px(4.))
-            .bg(p.ground)
-            .border_r_1()
-            .border_color(p.border)
+            .bg(p.frame())
             .child(
                 item(
                     "act-project",
@@ -736,9 +737,7 @@ impl Workspace {
             .flex_col()
             .items_center()
             .gap(px(4.))
-            .bg(p.ground)
-            .border_l_1()
-            .border_color(p.border)
+            .bg(p.frame())
             .children(items)
             .into_any_element()
     }

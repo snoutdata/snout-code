@@ -10,6 +10,19 @@ How to open, edit, find and move around files in SnoutCode.
 - File ▸ Open File… shows the system's file dialog: pick one or more files, from the project or from anywhere else, and each opens in a tab. The project stays as it is.
 - Pick one of the project's files you opened lately under File ▸ Recent Files, or press ⌘E for all of them with a search box. See [Recent Files](#recent-files).
 
+### New files
+
+- **New File** (⌘N, File ▸ New File) opens an empty tab named Untitled-1 (then Untitled-2, and so on) to type in at once. It has no name until you save it: ⌘S shows the system's save dialog, starting in the project's folder, and the tab then becomes that file, with its language's colours and features. Cancel the dialog and the tab stays unsaved.
+- An Untitled tab with nothing in it closes without asking. One with text asks first, as any tab with unsaved changes does.
+- Untitled tabs come back with the project, text and all, until you save or close them.
+- **New Project File…** (File ▸ New Project File…) asks for the new file's path in the project first, makes it on disk, and opens it.
+
+### Files outside the project
+
+A file from anywhere else (File ▸ Open File…, a double click in Finder, a drag onto the app) opens in a tab beside the project's files, and the project stays as it is. Its tab shows its folder after its name, dimmed, and its tooltip and the breadcrumbs show its whole path. Point at any tab to see its file's path.
+
+![Tabs of a file deleted on disk, a file outside the project and an Untitled file](images/editor-loose-files.png)
+
 SnoutCode highlights Java, Kotlin, Groovy (Gradle scripts and `Jenkinsfile`), TypeScript (`.ts`, `.tsx`), JavaScript (`.js`, `.mjs`, `.cjs`), JSON, YAML, XML and `.properties` files. Other files open as plain text.
 
 Java files of a Gradle build also get the language features described in [Java](java.md).
@@ -37,6 +50,7 @@ SnoutCode checks open files for changes made elsewhere, such as by Git, a build 
 
 - A tab without unsaved changes takes the new text at once, and the caret stays where it was.
 - A tab with unsaved changes shows a bar: "This file changed on disk, and this tab has unsaved changes." Choose **Reload from disk** to take the new text, or **Keep my changes** to keep yours. Saving then writes your text.
+- A file deleted on disk (in Finder, by Git, by a tool) keeps its tab and its text. The name is struck through, marked **deleted**, and the tab has unsaved changes: save it to write the file again, or close it (it asks first). If the file comes back as it was, the mark goes.
 
 SnoutCode looks every few seconds. To look now, choose **File ▸ Reload All from Disk**, or **Reload from Disk** on the right-click menu of a tab or of the Project view. Every open tab looks at its file at once (as above), the Project and Files views read their folders again, and the Git state of the files is read again. While it runs, the status bar shows it at the bottom right as a background task with a thin progress bar, then says for a moment how many files changed on disk. It is in the command palette too.
 

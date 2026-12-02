@@ -197,6 +197,7 @@ pub fn for_action(name: &str) -> Option<Icon> {
         "SendToClaude" => sf("paperplane", L::Send),
         "RecentFiles" => sf("clock.arrow.circlepath", L::FileClock),
         "NewFile" => sf("doc.badge.plus", L::FilePlus),
+        "NewProjectFile" => sf("folder.badge.plus", L::FolderPlus),
         "AcceptAllClaude" => sf("checkmark.seal", L::CheckCheck),
         "RevertAllClaude" => sf("arrow.uturn.backward.circle", L::Undo2),
         "ShowAgentChanges" => sf("doc.badge.clock", L::FileClock),
@@ -285,6 +286,7 @@ pub fn for_action(name: &str) -> Option<Icon> {
         "Source" => sf("chevron.left.forwardslash.chevron.right", L::Code),
         "Issues" => sf("exclamationmark.bubble", L::MessageSquareWarning),
         "Website" => sf("globe", L::Globe),
+        "TakeTour" => sf("map", L::Compass),
         _ => None,
     }
 }

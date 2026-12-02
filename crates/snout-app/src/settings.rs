@@ -195,6 +195,8 @@ pub struct Settings {
     pub update_check: bool,
     /// The version that ran last, to say so when an update has landed. The app writes it.
     pub last_version: Option<String>,
+    /// The quick tour was taken or skipped: it does not start by itself again. The app writes it.
+    pub tour_seen: bool,
     /// The profiles each project's Spring model is evaluated under (none kept: any profile).
     pub spring_profiles: std::collections::BTreeMap<PathBuf, crate::spring::ProfileMode>,
     /// The JDKs added by hand in Project Structure, by their home folders, on this Mac.
@@ -371,6 +373,7 @@ impl Default for Settings {
             confirm_quit: true,
             update_check: true,
             last_version: None,
+            tour_seen: false,
             spring_profiles: Default::default(),
             sdks: Vec::new(),
             remote_sdks: Default::default(),

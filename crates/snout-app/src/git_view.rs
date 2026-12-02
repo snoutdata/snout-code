@@ -506,7 +506,7 @@ impl GitView {
             .gap(px(4.))
             .px(px(8.))
             .py(px(6.))
-            .bg(p.ground)
+            .bg(p.frame())
             .child(tool(
                 "tb-open",
                 Glyph::Open,
@@ -2230,7 +2230,7 @@ impl Render for GitView {
             .size_full()
             .flex()
             .flex_col()
-            .bg(p.ground)
+            .bg(p.frame())
             .text_color(p.fg)
             .font_family(look::ui_font(cx))
             .text_size(px(BODY))
