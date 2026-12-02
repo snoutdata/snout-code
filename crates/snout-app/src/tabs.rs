@@ -334,6 +334,40 @@ pub fn set_pinned(group: &TabGroupContext, ix: usize, pinned: bool, window: &mut
     }
 }
 
+/// The tab bar's menu (its ⋮): the ways to a file, and closing tabs in bulk or opening the
+/// last one closed again.
+fn bar_menu(menu: PopupMenu, group: &TabGroupContext, cx: &App) -> PopupMenu {
+    use crate::components::{IconName as I, action_item, menu_item};
+    let panels: Vec<Arc<dyn BasePanelView>> = group.panels().to_vec();
+    let unmodified: Vec<_> = panels
+        .iter()
+        .filter(|q| editor_of(q).is_some_and(|e| !e.read(cx).dirty && !e.read(cx).pinned))
+        .cloned()
+        .collect();
+    let close_all = |which: Vec<Arc<dyn BasePanelView>>| {
+        let group = group.clone();
+        move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            for q in &which {
+                close(&group, q, window, cx);
+            }
+        }
+    };
+    let none_closed = cx.try_global::<crate::editor::ClosedTabs>().is_none_or(|c| c.0.is_empty());
+    crate::components::styled(menu)
+        .item(action_item(ts!("cmd-recent-files"), I::FileClock, Box::new(crate::menus::RecentFiles)))
+        .item(action_item(ts!("cmd-go-to-file"), I::FileSearch, Box::new(crate::menus::GoToFile)))
+        .separator()
+        .item(menu_item(ts!("tabs-close-all-tabs"), I::CircleX, close_all(panels)))
+        .item(
+            menu_item(ts!("tabs-close-unmodified-tabs"), I::ListX, close_all(unmodified.clone()))
+                .disabled(unmodified.is_empty()),
+        )
+        .item(
+            action_item(ts!("cmd-reopen-closed-tab"), I::RotateCcw, Box::new(crate::menus::ReopenClosedTab))
+                .disabled(none_closed),
+        )
+}
+
 /// A tab's right-click menu: pinning it; closing it, the others, those to its left or
 /// right, or all of them (the bulk closes pass pinned tabs by, but Close All); keeping a
 /// preview open; its file's path and place in the Finder.
@@ -434,15 +468,17 @@ fn tab_bar(group: &TabGroupContext, window: &mut Window, cx: &mut App) -> AnyEle
         .flex_none()
         .h(px(TAB_H))
         .w_full()
+        // The tool windows' header colour, the text below on the editor's own.
+        .bg(p.ground)
         .flex()
-        .items_end()
-        .border_b_1()
-        .border_color(p.border)
+        .items_center()
         .child(
             div()
                 .id("editor-tab-strip")
                 .flex()
-                .items_end()
+                .items_center()
+                .gap(px(2.))
+                .px(px(4.))
                 .h_full()
                 .min_w_0()
                 .flex_shrink(1.)
@@ -458,6 +494,21 @@ fn tab_bar(group: &TabGroupContext, window: &mut Window, cx: &mut App) -> AnyEle
                 },
             )
         }))
+        .child({
+            use gpui_component::Sizable as _;
+            use gpui_component::button::{Button, ButtonVariants as _};
+            use gpui_component::menu::DropdownMenu as _;
+            let group = group.clone();
+            div().flex_none().pr(px(6.)).child(
+                Button::new(("editor-tab-options", node.as_u64()))
+                    .debug_selector(|| "editor-tab-options".into())
+                    .ghost()
+                    .xsmall()
+                    .icon(crate::components::menu_icon(crate::components::IconName::EllipsisVertical))
+                    .tooltip(ts!("tabs-options"))
+                    .dropdown_menu(move |menu, _, cx| bar_menu(menu, &group, cx)),
+            )
+        })
         .into_any_element()
 }
 
@@ -592,9 +643,13 @@ fn tab(
         // Tabs shrink (their names cut short) before the strip has to scroll.
         .flex_shrink(1.)
         .min_w(px(if selected { 88. } else { 60. }))
-        .h_full()
-        .pl(px(10.))
-        .pr(px(6.))
+        // A pill in the bar: the one in front outlined.
+        .h(px(TAB_H - 8.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .pl(px(8.))
+        .pr(px(4.))
         .flex()
         .items_center()
         .gap(px(6.))
@@ -660,12 +715,8 @@ fn tab(
             )
         })
         .child(trailing)
-        // The tab in front: a wash, and the accent underline.
-        .when(selected, |d| {
-            d.bg(p.tab_selected()).child(
-                div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(p.accent).shadow(p.glow_of(p.accent)),
-            )
-        })
+        // The tab in front: a wash, and an outline in the accent.
+        .when(selected, |d| d.bg(p.tab_selected()).border_color(crate::theme::mix(p.accent, 0.55, p.border)))
         .on_click({
             let (group, editor) = (group.clone(), editor.clone());
             move |e: &ClickEvent, window, cx| {
