@@ -2518,3 +2518,6 @@ cmd-new-project-file = Nuevo archivo del proyecto…
 tabs-deleted = eliminado
 tabs-deleted-tip = { $path } (eliminado del disco; al guardarlo se vuelve a escribir)
 editor-untitled = Sin título-{ $n }
+tabs-close-all-tabs = Cerrar todas las pestañas
+tabs-close-unmodified-tabs = Cerrar las pestañas sin cambios
+cmd-reopen-closed-tab = Reabrir la pestaña cerrada

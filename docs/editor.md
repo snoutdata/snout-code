@@ -31,6 +31,8 @@ Java files of a Gradle build also get the language features described in [Java](
 
 - **Save** with ⌘S (File ▸ Save). A dot on the tab means the file has unsaved changes.
 - **Close** a tab with ⌘W (File ▸ Close Tab), with the × that shows when the pointer is over the tab, or with a middle click. A tab with unsaved changes asks first: Save, Don't Save or Cancel.
+- **Reopen** the tab you closed last with ⇧⌘T (File ▸ Reopen Closed Tab); again for the one before it. Switching projects starts the list again.
+- **The ⋮ button** at the right end of the tab bar has **Recent Files**, **Go to File…**, **Close All Tabs**, **Close Unmodified Tabs** (those without unsaved changes, pinned tabs aside) and **Reopen Closed Tab**.
 - **Reorder** tabs by dragging them. Drop a tab on another tab group to move it there.
 - **Right click** a tab for **Pin Tab**, **Close**, **Close Others**, **Close Tabs to the Left**, **Close Tabs to the Right** and **Close All**, **Keep Open** for a preview tab, and **Reload from Disk**, **Copy Path**, **Reveal in Finder** and **Open in External Terminal** (at the file's folder).
 - **Pin** a tab (right click ▸ Pin Tab) to keep it at the front of the tab bar. A pinned tab shows a pin where the × would be; click the pin, or choose **Unpin Tab**, to unpin it. Close Others and Close Tabs to the Left or Right leave pinned tabs open; **Close All** closes them too, and **Close All but Pinned** (shown while a tab is pinned) closes the rest. Pinned tabs stay pinned when the project opens again.

@@ -1806,3 +1806,29 @@ fn a_file_outside_the_project_is_told_apart(cx: &mut TestAppContext) {
     let _ = std::fs::remove_dir_all(repo);
     let _ = std::fs::remove_dir_all(elsewhere);
 }
+
+/// Reopen Closed Tab (⇧⌘T) opens the files of closed tabs again, the last closed first,
+/// passing by one that is open again; a project switch forgets them.
+#[gpui::test]
+fn reopen_closed_tab_brings_back_the_last_closed_file(cx: &mut TestAppContext) {
+    let repo = demo_repo("reopen");
+    let (model, ws, cx) = open(cx, with_repo(&repo));
+    act(&model, cx, Action::OpenFile(repo.join("README.md"), None));
+    act(&model, cx, Action::OpenFile(repo.join("status.rs"), None));
+    act(&model, cx, Action::OpenFile(repo.join("NOTES.md"), None));
+    cx.run_until_parked();
+    for name in ["README.md", "status.rs"] {
+        let id = cx.update(|_, cx| editor_for_app(&ws, &repo.join(name), cx).entity_id().as_u64());
+        cx.update(|w, cx| ws.update(cx, |ws, cx| ws.close_editor(id, w, cx)));
+        cx.run_until_parked();
+    }
+    assert_eq!(tab_names(&ws, cx), ["NOTES.md"]);
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.reopen_closed_tab(w, cx)));
+    cx.run_until_parked();
+    assert_eq!(tab_names(&ws, cx), ["NOTES.md", "status.rs"], "the last closed first");
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.reopen_closed_tab(w, cx)));
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.reopen_closed_tab(w, cx)));
+    cx.run_until_parked();
+    assert_eq!(tab_names(&ws, cx), ["NOTES.md", "status.rs", "README.md"], "then the one before; then none");
+    let _ = std::fs::remove_dir_all(repo);
+}

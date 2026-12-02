@@ -135,6 +135,7 @@ pub fn for_action(name: &str) -> Option<Icon> {
         "CommandPalette" => sf("command", L::Command),
         "Save" => sf("square.and.arrow.down", L::Save),
         "CloseTab" => sf("xmark", L::X),
+        "ReopenClosedTab" => sf("arrow.uturn.backward", L::RotateCcw),
         "OpenInTerminal" => sf("terminal", L::SquareTerminal),
         // Edit.
         "Undo" => sf("arrow.uturn.backward", L::Undo2),

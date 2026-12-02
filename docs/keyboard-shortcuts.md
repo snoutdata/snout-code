@@ -34,6 +34,7 @@ Some keys mean different things in different places. Where a shortcut only works
 | ⌘P | Go to File… | |
 | ⌘E | Recent Files… (also File ▸ Recent Files) | |
 | ⌘N | New File (Untitled, named when saved) | |
+| ⇧⌘T | Reopen Closed Tab | |
 | ⌥⌘O | Go to Class… (⌘O is Open Project) | |
 | ⇧⌘F | Find in Files… | |
 | ⇧⌘R | Replace in Files… | |

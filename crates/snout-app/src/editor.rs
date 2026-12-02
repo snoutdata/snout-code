@@ -2049,12 +2049,36 @@ pub fn context_menu(
 
 /// Close an editor tab (`then` does the closing), asking first whether to save it when
 /// it has unsaved changes.
+/// The files of the tabs closed lately, the last at the end, for Reopen Closed Tab. A project
+/// switch starts it again.
+#[derive(Default)]
+pub struct ClosedTabs(pub Vec<PathBuf>);
+
+impl ClosedTabs {
+    const KEEP: usize = 30;
+}
+
+impl gpui::Global for ClosedTabs {}
+
 pub fn confirm_close(
     editor: Option<Entity<EditorPanel>>,
     window: &mut Window,
     cx: &mut App,
     then: impl FnOnce(&mut Window, &mut App) + 'static,
 ) {
+    // Once it closes, its file is the next for Reopen Closed Tab.
+    let file = editor.as_ref().map(|e| e.read(cx)).filter(|e| e.untitled.is_none() && e.class_file.is_none());
+    let file = file.map(|e| e.path.clone()).filter(|p| !p.as_os_str().is_empty());
+    let then = move |window: &mut Window, cx: &mut App| {
+        if let Some(file) = file {
+            let closed = &mut cx.default_global::<ClosedTabs>().0;
+            closed.retain(|p| *p != file);
+            closed.push(file);
+            let over = closed.len().saturating_sub(ClosedTabs::KEEP);
+            closed.drain(..over);
+        }
+        then(window, cx)
+    };
     let Some(editor) = editor.filter(|e| e.read(cx).dirty) else { return then(window, cx) };
     let name = editor.read(cx).tab_name();
     let answer = window.prompt(

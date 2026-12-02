@@ -2515,3 +2515,6 @@ cmd-new-project-file = Novo arquivo do projeto…
 tabs-deleted = excluído
 tabs-deleted-tip = { $path } (excluído do disco; salvar grava de novo)
 editor-untitled = Sem título-{ $n }
+tabs-close-all-tabs = Fechar todas as abas
+tabs-close-unmodified-tabs = Fechar as abas sem alterações
+cmd-reopen-closed-tab = Reabrir a aba fechada

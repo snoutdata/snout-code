@@ -226,6 +226,7 @@ fn mac_defaults() -> Vec<Binding> {
         ("ctrl-alt-p", Box::new(SpringProfiles), None),
         ("cmd-\\", Box::new(SplitRight), None),
         ("cmd-w", Box::new(CloseTab), Some("Workspace")),
+        ("cmd-shift-t", Box::new(ReopenClosedTab), Some("Workspace")),
         ("cmd-=", Box::new(ZoomIn), None),
         ("cmd-+", Box::new(ZoomIn), None),
         ("cmd--", Box::new(ZoomOut), None),

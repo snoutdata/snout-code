@@ -803,6 +803,16 @@ impl Workspace {
         });
     }
 
+    /// Open the file of the tab closed last again (one still open is passed by).
+    pub fn reopen_closed_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open: Vec<PathBuf> = self.editors(cx).iter().map(|e| e.read(cx).path.clone()).collect();
+        let next =
+            cx.try_global::<crate::editor::ClosedTabs>().and_then(|c| c.0.iter().rposition(|p| !open.contains(p)));
+        let Some(at) = next else { return };
+        let path = cx.global_mut::<crate::editor::ClosedTabs>().0.remove(at);
+        self.open_file(path, None, false, window, cx);
+    }
+
     /// Close the editor tab whose panel is `id` (asking first about unsaved changes): even
     /// the last one, the dock's own refusal to empty a group notwithstanding.
     pub fn close_editor(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
@@ -948,6 +958,7 @@ impl Workspace {
             this.stash_session(cx);
             if this.model.update(cx, |m, cx| m.switch_project(&path, cx)) {
                 this.shown = this.model.read(cx).project_root();
+                cx.set_global(crate::editor::ClosedTabs::default());
                 this.load_session(window, cx);
                 if let Some((path, at)) = file {
                     this.open_file(path, at, false, window, cx);
@@ -2720,6 +2731,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(Some(-1.), cx)))
             .on_action(cx.listener(|this, _: &ZoomReset, _, cx| this.zoom(None, cx)))
             .on_action(cx.listener(|this, _: &CloseTab, w, cx| this.close_tab(w, cx)))
+            .on_action(cx.listener(|this, _: &crate::menus::ReopenClosedTab, w, cx| this.reopen_closed_tab(w, cx)))
             .on_action(cx.listener(|this, _: &crate::editor::SendToClaude, w, cx| {
                 crate::claude_ide::bridge::send_selection(this, w, cx)
             }))

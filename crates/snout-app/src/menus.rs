@@ -66,6 +66,7 @@ actions!(
         NavigateBack,
         NavigateForward,
         CloseTab,
+        ReopenClosedTab,
         ZoomIn,
         ZoomOut,
         ZoomReset,
@@ -275,6 +276,7 @@ fn fixed_commands() -> Vec<(String, Box<dyn gpui::Action>)> {
         (t!("cmd-replace-in-file"), Box::new(i::Replace)),
         (t!("cmd-save"), Box::new(e::Save)),
         (t!("cmd-close-tab"), Box::new(CloseTab)),
+        (t!("cmd-reopen-closed-tab"), Box::new(ReopenClosedTab)),
         (t!("cmd-split-editor-right"), Box::new(SplitRight)),
         (t!("cmd-toggle-comment"), Box::new(e::ToggleComment)),
         (t!("cmd-duplicate-line"), Box::new(e::DuplicateLine)),
@@ -568,6 +570,7 @@ pub fn bar(
                 MenuItem::action(t!("cmd-save"), crate::editor::Save),
                 MenuItem::action(t!("cmd-reload-all-from-disk"), ReloadFromDisk),
                 MenuItem::action(t!("cmd-close-tab"), CloseTab),
+                MenuItem::action(t!("cmd-reopen-closed-tab"), ReopenClosedTab),
             ]
             .into_iter()
             .chain(file_end),

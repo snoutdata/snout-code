@@ -2496,3 +2496,6 @@ cmd-new-project-file = New Project File…
 tabs-deleted = deleted
 tabs-deleted-tip = { $path } (deleted on disk; saving writes it again)
 editor-untitled = Untitled-{ $n }
+tabs-close-all-tabs = Close All Tabs
+tabs-close-unmodified-tabs = Close Unmodified Tabs
+cmd-reopen-closed-tab = Reopen Closed Tab

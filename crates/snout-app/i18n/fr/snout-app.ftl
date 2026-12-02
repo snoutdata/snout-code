@@ -2515,3 +2515,6 @@ cmd-new-project-file = Nouveau fichier du projet…
 tabs-deleted = supprimé
 tabs-deleted-tip = { $path } (supprimé du disque ; l'enregistrer le recrée)
 editor-untitled = Sans titre-{ $n }
+tabs-close-all-tabs = Fermer tous les onglets
+tabs-close-unmodified-tabs = Fermer les onglets non modifiés
+cmd-reopen-closed-tab = Rouvrir l’onglet fermé
