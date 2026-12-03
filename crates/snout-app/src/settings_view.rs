@@ -157,7 +157,7 @@ impl Page {
     pub fn keywords(self) -> &'static str {
         match self {
             Page::Appearance => {
-                "theme colors studio vivid deep classic dark light system font size interface quit quitting confirm update updates version"
+                "theme colors studio vivid deep classic dark light system font size interface quit quitting confirm update updates version error errors crash crashes report reports sentry privacy"
             }
             Page::Keymap => "shortcuts keys bindings",
             Page::Editor => "tab size indent soft wrap whitespace font navigation click declaration modifier",
@@ -520,6 +520,7 @@ impl SettingsView {
         next.keymap = d.keymap.clone();
         next.confirm_quit = d.confirm_quit;
         next.update_check = d.update_check;
+        next.error_reports = d.error_reports;
         next.terminal_engine = d.terminal_engine;
         next.terminal_font = d.terminal_font.clone();
         next.terminal_font_size = d.terminal_font_size;
@@ -1348,6 +1349,28 @@ impl SettingsView {
                             .text_size(px(12.))
                             .text_color(p.fg_dim)
                             .child(crate::look::text(t!("settings-update-check-note"))),
+                    )
+                    .child(section(t!("settings-section-error-reports"), &p))
+                    .child(
+                        div().py(px(6.)).child(
+                            look::checkbox(
+                                "settings-error-reports",
+                                t!("settings-error-reports"),
+                                d.error_reports,
+                                true,
+                                &p,
+                            )
+                            .debug_selector(|| "settings-error-reports".into())
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.set(cx, |s| s.error_reports = !s.error_reports)),
+                            ),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(p.fg_dim)
+                            .child(crate::look::text(t!("settings-error-reports-note"))),
                     )
                     .into_any_element()
             }

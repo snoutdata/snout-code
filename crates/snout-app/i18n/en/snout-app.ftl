@@ -52,6 +52,9 @@ settings-confirm-quit-note = SnoutCode always asks when quitting would lose unsa
 settings-section-updates = Updates
 settings-update-check = Check for updates automatically
 settings-update-check-note = A new version downloads in the background and installs when you restart or quit. Help has Check for Updates at any time.
+settings-section-error-reports = Error reports
+settings-error-reports = Send error reports
+settings-error-reports-note = When SnoutCode crashes, it sends what went wrong and where in its code, so it can be fixed. No project files, no machine name and no IP address are sent.
 
 ## The menu bar
 

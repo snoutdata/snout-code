@@ -193,6 +193,8 @@ pub struct Settings {
     pub confirm_quit: bool,
     /// Look for a new version by itself, and download it in the background.
     pub update_check: bool,
+    /// Send a report of each crash (a panic: its message and where it happened) to help fix it.
+    pub error_reports: bool,
     /// The version that ran last, to say so when an update has landed. The app writes it.
     pub last_version: Option<String>,
     /// The quick tour was taken or skipped: it does not start by itself again. The app writes it.
@@ -372,6 +374,7 @@ impl Default for Settings {
             daemon_idle_minutes: crate::processes::DEFAULT_IDLE_MINUTES,
             confirm_quit: true,
             update_check: true,
+            error_reports: true,
             last_version: None,
             tour_seen: false,
             spring_profiles: Default::default(),

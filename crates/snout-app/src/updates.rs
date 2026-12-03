@@ -27,7 +27,7 @@ use crate::theme::palette;
 
 /// Set when a release is built (the packaging scripts): only such a build reads the feed. A build
 /// from the source is updated by building the source again.
-const OFFICIAL_BUILD: bool = match option_env!("SNOUT_OFFICIAL_BUILD") {
+pub(crate) const OFFICIAL_BUILD: bool = match option_env!("SNOUT_OFFICIAL_BUILD") {
     Some(v) => !v.is_empty(),
     None => false,
 };

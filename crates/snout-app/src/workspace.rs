@@ -1854,6 +1854,7 @@ impl Workspace {
     /// The settings in use changed from `before`: the window follows them.
     pub fn follow_settings(&mut self, before: crate::settings::Settings, window: &mut Window, cx: &mut Context<Self>) {
         let next = self.model.read(cx).settings.clone();
+        crate::error_reports::set_enabled(next.error_reports);
         self.model.update(cx, |m, _| {
             if m.fetch_every.is_some() {
                 m.fetch_every = Some(std::time::Duration::from_secs(next.fetch_minutes.max(1) * 60));

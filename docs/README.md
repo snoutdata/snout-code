@@ -49,4 +49,5 @@ SnoutCode is a native IDE for Java, Gradle, Maven and Spring Boot, for TypeScrip
 
 ## When something goes wrong
 
+- [Error reports](error-reports.md): what SnoutCode sends when it crashes, what it never sends, and how to turn reports off.
 - [Troubleshooting](troubleshooting.md): logs, the Java engine's status, and common problems, such as Ghostty unavailable.

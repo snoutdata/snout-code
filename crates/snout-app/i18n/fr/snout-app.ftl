@@ -48,6 +48,9 @@ settings-confirm-quit-note = SnoutCode demande toujours confirmation si quitter 
 settings-section-updates = Mises à jour
 settings-update-check = Rechercher les mises à jour automatiquement
 settings-update-check-note = Une nouvelle version se télécharge en arrière-plan et s’installe au redémarrage ou à la fermeture. Le menu Aide permet de rechercher les mises à jour à tout moment.
+settings-section-error-reports = Rapports d’erreur
+settings-error-reports = Envoyer les rapports d’erreur
+settings-error-reports-note = Quand SnoutCode plante, il envoie ce qui s’est mal passé et à quel endroit de son code, pour que ce soit corrigé. Aucun fichier de projet, aucun nom de machine ni adresse IP n’est envoyé.
 
 ## The menu bar
 

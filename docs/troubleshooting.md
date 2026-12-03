@@ -162,7 +162,8 @@ to `update.log`, in `~/Library/Logs/SnoutCode/` on a Mac, `~/.local/state/SnoutC
 When SnoutCode quits unexpectedly, the reason is in `panic.log`: `~/Library/Logs/SnoutCode/panic.log`
 on macOS, `~/.local/state/SnoutCode/panic.log` on Linux, `%LOCALAPPDATA%\SnoutCode\logs\panic.log`
 on Windows. Each entry has the time, the version, the message, where in the code it happened and
-a backtrace. Send it with a bug report.
+a backtrace. Send it with a bug report. Unless you turned [error reports](error-reports.md)
+off, the crash has been reported already.
 
 SnoutCode writes its log to standard error. To read it:
 

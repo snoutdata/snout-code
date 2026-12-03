@@ -19,6 +19,7 @@ pub mod dialogs;
 pub mod drag_select;
 pub mod editing;
 pub mod editor;
+pub mod error_reports;
 pub mod external_terminal;
 pub mod files;
 pub mod find_in_files;
@@ -256,6 +257,8 @@ pub fn run() {
         cx.set_global(tour::AutoStart);
         let store = Store::for_user();
         let settings = store.as_ref().map(Store::load).unwrap_or_default();
+        // Panics are reported from here on, while the setting allows.
+        error_reports::init(settings.error_reports);
         // The interface's language, before anything is drawn (the tests stay in English).
         i18n::select(settings.language);
         // The splash first, with no more than it needs to paint: everything else waits until

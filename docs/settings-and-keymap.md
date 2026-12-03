@@ -109,6 +109,11 @@ and warnings differ in lightness as well as colour.
 - **Check for updates automatically** (on by default): SnoutCode looks for a new version by itself
   and downloads it in the background. See [Updates](updates.md).
 
+**Error reports**
+
+- **Send error reports** (on by default): when SnoutCode crashes, it sends a report of what went
+  wrong, so it can be fixed. See [Error reports](error-reports.md).
+
 ## Editor
 
 **Indentation**

@@ -48,6 +48,9 @@ settings-confirm-quit-note = O SnoutCode sempre pergunta quando encerrar faria p
 settings-section-updates = Atualizações
 settings-update-check = Verificar atualizações automaticamente
 settings-update-check-note = Uma nova versão é baixada em segundo plano e instalada quando você reinicia ou encerra. Em Ajuda você pode verificar atualizações a qualquer momento.
+settings-section-error-reports = Relatórios de erro
+settings-error-reports = Enviar relatórios de erro
+settings-error-reports-note = Quando o SnoutCode falha, ele envia o que deu errado e em que parte do seu código, para que seja corrigido. Nenhum arquivo de projeto, nenhum nome de máquina e nenhum endereço IP são enviados.
 
 ## The menu bar
 
