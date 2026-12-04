@@ -1050,6 +1050,29 @@ fn the_git_view_sorts_switches_tabs_and_resizes_with_the_pointer(cx: &mut TestAp
     let _ = std::fs::remove_dir_all(repo);
 }
 
+/// Open in Editor, on a changed file's menu, opens it in a tab of this window's editor and
+/// leaves the Git view for it.
+#[gpui::test]
+fn a_changed_files_menu_opens_it_in_the_editor(cx: &mut TestAppContext) {
+    let repo = demo_repo("git-open-in-editor");
+    let (model, ws, cx) = open(cx, with_repo(&repo));
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.show_activity(Activity::Git, w, cx)));
+    cx.run_until_parked();
+    let row = cx.update(|_, cx| model.read(cx).visible_files().iter().position(|f| f.path == "status.rs")).unwrap();
+    let at = cx.debug_bounds(Box::leak(format!("file-row-{row}").into_boxed_str())).expect("the row is drawn").center();
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.run_until_parked();
+    // Stage, Discard…, Delete…, then Open in Editor (Unstage and Add to .gitignore are greyed
+    // out for a modified, unstaged file).
+    cx.simulate_keystrokes("down down down down enter");
+    cx.run_until_parked();
+    let path = cx.update(|w, cx| ws.read(cx).active_editor(w, cx).map(|e| e.read(cx).path.clone()));
+    assert_eq!(path, Some(repo.join("status.rs")), "the file is in front in the editor");
+    cx.update(|_, cx| assert_ne!(ws.read(cx).side.read(cx).activity, Activity::Git, "the Git view gave way"));
+    let _ = std::fs::remove_dir_all(repo);
+}
+
 #[gpui::test]
 fn files_open_in_editor_tabs_with_their_grammar_and_save(cx: &mut TestAppContext) {
     use crate::editor::language_for;

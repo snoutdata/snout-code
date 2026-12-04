@@ -1196,7 +1196,17 @@ impl GitView {
                                 }
                                 menu = menu.separator();
                                 if let Some(root) = &root {
+                                    // The file in a tab of this window's editor; the
+                                    // repository stays as it is, the project too.
                                     menu = menu
+                                        .item(
+                                            PopupMenuItem::new(ts!("git-open-in-editor"))
+                                                .icon(crate::components::menu_icon(
+                                                    crate::components::IconName::SquarePen,
+                                                ))
+                                                .disabled(!on_disk(&f2))
+                                                .on_click(send(Action::OpenFile(root.join(&f2.path), None))),
+                                        )
                                         .item(
                                             PopupMenuItem::new(ts!("cmd-show-history"))
                                                 .icon(crate::components::menu_icon(
