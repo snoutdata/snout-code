@@ -41,6 +41,8 @@ const GLIDE: Duration = Duration::from_millis(90);
 const FADE_TICK: Duration = Duration::from_millis(33);
 /// The new text's band at its strongest.
 const FADE_ALPHA: f32 = 0.24;
+/// How long a hover card (the agent's, the blame's) stays once the pointer leaves it.
+pub const CARD_HIDE: Duration = Duration::from_millis(180);
 /// How long the disk check waits for Claude's report of an edit it announced.
 pub const HOLD: Duration = Duration::from_secs(10);
 /// Past these, an edit is not typed in: it shows at once and lights up.
@@ -878,24 +880,17 @@ impl EditorPanel {
                         .on_click(cx.listener(|this, _, w, cx| this.reject_review(w, cx))),
                 )
                 .child(
-                    div()
-                        .id("review-accept")
-                        .debug_selector(|| "review-accept".into())
-                        .flex_none()
-                        .h(px(24.))
-                        .px(px(10.))
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .rounded(px(6.))
-                        .bg(p.accent)
-                        .text_color(p.on_accent)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(mix(p.accent, 0.88, p.fg)))
-                        .child(crate::components::icon(crate::components::IconName::Check, 13., p.on_accent))
-                        .child(ts!("editor-accept"))
-                        .child(div().text_size(px(11.)).opacity(0.8).child(crate::keymap::shown("⌘↩")))
-                        .on_click(cx.listener(|this, _, w, cx| this.accept_review(w, cx))),
+                    look::small_accent_button(
+                        "review-accept",
+                        crate::components::IconName::Check,
+                        ts!("editor-accept"),
+                        &p,
+                    )
+                    .debug_selector(|| "review-accept".into())
+                    .h(px(24.))
+                    .gap(px(6.))
+                    .child(div().text_size(px(11.)).opacity(0.8).child(crate::keymap::shown("⌘↩")))
+                    .on_click(cx.listener(|this, _, w, cx| this.accept_review(w, cx))),
                 ),
         )
     }
@@ -1383,23 +1378,15 @@ impl EditorPanel {
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(EditorEvent::Claude(ClaudeRequest::RevertFile)))),
                 )
                 .child(
-                    div()
-                        .id("claude-accept-file")
-                        .debug_selector(|| "claude-accept-file".into())
-                        .flex_none()
-                        .h(px(24.))
-                        .px(px(10.))
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .rounded(px(6.))
-                        .bg(p.accent)
-                        .text_color(p.on_accent)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(mix(p.accent, 0.88, p.fg)))
-                        .child(crate::components::icon(crate::components::IconName::Check, 13., p.on_accent))
-                        .child(ts!("editor-accept-file"))
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(EditorEvent::Claude(ClaudeRequest::AcceptFile)))),
+                    look::small_accent_button(
+                        "claude-accept-file",
+                        crate::components::IconName::Check,
+                        ts!("editor-accept-file"),
+                        &p,
+                    )
+                    .debug_selector(|| "claude-accept-file".into())
+                    .h(px(24.))
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(EditorEvent::Claude(ClaudeRequest::AcceptFile)))),
                 )
                 .child(
                     look::icon_button(
@@ -1592,18 +1579,31 @@ impl EditorPanel {
         let hit = self.agent_painted.borrow().iter().find(|(_, _, b)| b.contains(&at)).cloned();
         match hit {
             Some((lines, edit, b)) => {
+                self._agent_card_hide = None;
                 if self.agent_card.as_ref().is_none_or(|c| c.lines != lines) {
                     self.agent_card = Some(AgentCard { lines, edit, at: point(b.right() + px(2.), b.top()) });
                     cx.notify();
                 }
             }
             // The annotation column decides for its own rows.
-            None if !self.card_hovered && self.agent_card.is_some() && !self.on_column(at) => {
-                self.agent_card = None;
-                cx.notify();
-            }
+            None if !self.on_column(at) => self.hide_agent_card_soon(cx),
             None => {}
         }
+    }
+
+    /// Hide the agent card shortly, unless the pointer gets onto it (or back onto a mark) first.
+    pub(super) fn hide_agent_card_soon(&mut self, cx: &mut Context<Self>) {
+        if self.card_hovered || self.agent_card.is_none() || self._agent_card_hide.is_some() {
+            return;
+        }
+        self._agent_card_hide = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(CARD_HIDE).await;
+            let _ = this.update(cx, |this, cx| {
+                if !this.card_hovered && this.agent_card.take().is_some() {
+                    cx.notify();
+                }
+            });
+        }));
     }
 
     /// The change (hunk) of the agents' that the run `lines` is in.
@@ -1667,10 +1667,11 @@ impl EditorPanel {
             .text_color(p.fg)
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 this.card_hovered = *hovered;
-                if !*hovered {
-                    this.agent_card = None;
+                if *hovered {
+                    this._agent_card_hide = None;
+                } else {
+                    this.hide_agent_card_soon(cx);
                 }
-                cx.notify();
             }))
             .child(
                 div()
@@ -1751,22 +1752,9 @@ impl EditorPanel {
                     .when_some(h3, |d, h| {
                         let lines = h.new_lines.clone();
                         d.child(
-                            div()
-                                .id("agent-card-accept")
+                            look::small_accent_button("agent-card-accept", IconName::Check, ts!("editor-accept"), &p)
                                 .debug_selector(|| "agent-card-accept".into())
-                                .flex_none()
                                 .h(px(24.))
-                                .px(px(10.))
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .rounded(px(6.))
-                                .bg(p.accent)
-                                .text_color(p.on_accent)
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(mix(p.accent, 0.88, p.fg)))
-                                .child(crate::components::icon(IconName::Check, 13., p.on_accent))
-                                .child(ts!("editor-accept"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.agent_card = None;
                                     cx.emit(EditorEvent::Claude(ClaudeRequest::AcceptHunk(lines.clone())));
