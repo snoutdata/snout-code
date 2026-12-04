@@ -169,6 +169,11 @@ pub enum Dialog {
     /// The remote branch this local branch should track.
     SetUpstream(String),
     ConfirmDeleteFiles(Vec<FileEntry>),
+    /// A file or folder from a tree: to the Trash, or deleted for good.
+    ConfirmDeletePath {
+        path: PathBuf,
+        trash: bool,
+    },
     PullProblem {
         problem: PullProblem,
         details: String,
@@ -268,6 +273,9 @@ pub enum Action {
     Discard(Vec<FileEntry>),
     AskDeleteFiles(Vec<FileEntry>),
     DeleteFiles(Vec<FileEntry>),
+    /// A file or folder from a tree; `trash` false (Shift held) deletes it for good.
+    AskDeletePath(PathBuf, bool),
+    DeletePath(PathBuf, bool),
     /// Append a rule (one or more lines) to the repository's `.gitignore`.
     AddToGitignore(String),
     Commit,
@@ -2531,6 +2539,39 @@ impl Model {
                     t!("model-deleted", count = n)
                 };
                 local(self, label, Box::new(move |r| r.delete_files(&entries, true)), cx);
+            }
+            Action::AskDeletePath(path, trash) => {
+                // Never the project itself, whatever asks.
+                if self.project_root().as_deref() == Some(path.as_path()) {
+                    return;
+                }
+                let trash = trash && snout_core::can_trash(&*self.host);
+                self.ask(Dialog::ConfirmDeletePath { path, trash }, cx);
+            }
+            Action::DeletePath(path, trash) => {
+                let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
+                let host = self.host.clone();
+                let work = cx.background_executor().spawn(async move {
+                    if trash {
+                        host.trash(std::slice::from_ref(&path))
+                    } else if host.symlink_metadata(&path)?.is_dir() {
+                        host.remove_dir_all(&path)
+                    } else {
+                        host.remove_file(&path)
+                    }
+                });
+                cx.spawn(async move |this, cx| {
+                    let r = work.await;
+                    let _ = this.update(cx, |m, cx| {
+                        match r {
+                            Ok(()) if trash => m.done(t!("model-trashed-path", name = name)),
+                            Ok(()) => m.done(t!("model-deleted-path", name = name)),
+                            Err(e) => m.fail_plain(e.to_string(), cx),
+                        }
+                        m.refresh(cx);
+                    });
+                })
+                .detach();
             }
             Action::AddToGitignore(pattern) => {
                 let n = pattern.lines().count();

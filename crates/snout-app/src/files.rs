@@ -584,8 +584,9 @@ impl Render for FileTree {
                             }
                         }
                     }))
-                    .context_menu(move |menu, _, _| {
+                    .context_menu(move |menu, _, cx| {
                         let dir = is_dir;
+                        let is_root = model.read(cx).project_root().as_deref() == Some(path.as_path());
                         let send = |a: Action| {
                             let model = model.clone();
                             move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
@@ -623,6 +624,7 @@ impl Render for FileTree {
                                 .icon(crate::components::menu_icon(crate::components::IconName::Copy))
                                 .on_click(send(Action::Copy(path.display().to_string()))),
                         )
+                        .when(!is_root, |m| m.item(delete_item(&model, &path, cx)))
                         .separator()
                         .item(
                             PopupMenuItem::new(ts!("tabs-reload-from-disk"))
@@ -673,4 +675,24 @@ impl Render for FileTree {
                 ),
             })
     }
+}
+
+/// A tree's Move to Trash entry: it always asks, and while Shift is held it reads (and is)
+/// Delete Permanently.
+pub(crate) fn delete_item(model: &Entity<Model>, path: &Path, cx: &gpui::App) -> PopupMenuItem {
+    let trash = snout_core::can_trash(&*crate::host::host(cx));
+    let (model, path) = (model.clone(), path.to_owned());
+    PopupMenuItem::element(move |window, _| {
+        let label = match (trash, window.modifiers().shift) {
+            (true, false) => ts!("cmd-move-to-trash"),
+            (true, true) => ts!("cmd-delete-permanently"),
+            (false, _) => ts!("projects-delete"),
+        };
+        div().flex_1().on_modifiers_changed(|_, window, _| window.refresh()).child(label)
+    })
+    .icon(crate::components::menu_icon(crate::components::IconName::Trash))
+    .on_click(move |e: &gpui::ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+        let a = Action::AskDeletePath(path.clone(), !e.modifiers().shift);
+        model.update(cx, |m, cx| m.handle(a, cx))
+    })
 }
