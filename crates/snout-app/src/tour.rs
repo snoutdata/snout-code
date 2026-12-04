@@ -24,8 +24,10 @@ use crate::workspace::Workspace;
 
 /// The card's width.
 const CARD_W: f32 = 340.;
-/// The room between the lit part and the card.
-const GAP: f32 = 14.;
+/// About how tall the card is, to tell whether it fits below the part.
+const CARD_H: f32 = 220.;
+/// The room between the lit part and the card, clear of the ring's glow.
+const GAP: f32 = 24.;
 /// The ring of light around the lit part.
 const PAD: f32 = 5.;
 
@@ -110,7 +112,10 @@ pub struct Tour {
     workspace: WeakEntity<Workspace>,
     steps: Vec<Step>,
     index: usize,
+    /// The lit part, in the tour layer's coordinates.
     lit: Option<Bounds<Pixels>>,
+    /// The tour layer in the window: inset by the window's shadow where the app draws its own frame.
+    frame: Option<Bounds<Pixels>>,
     focus: FocusHandle,
 }
 
@@ -119,7 +124,7 @@ impl Tour {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         // The first step's view is the workspace's to show (it is making this).
-        Self { workspace, steps: steps(), index: 0, lit: None, focus }
+        Self { workspace, steps: steps(), index: 0, lit: None, frame: None, focus }
     }
 
     /// The step on show, as its number from 0.
@@ -182,20 +187,25 @@ impl Render for Tour {
         let p = palette(cx);
         let step = &self.steps[self.index];
         let viewport = window.viewport_size();
-        let (vw, vh) = (f32::from(viewport.width), f32::from(viewport.height));
+        let frame = self.frame.unwrap_or(Bounds { origin: point(px(0.), px(0.)), size: viewport });
+        let (ox, oy) = (f32::from(frame.origin.x), f32::from(frame.origin.y));
+        let (vw, vh) = (f32::from(frame.size.width), f32::from(frame.size.height));
         let lit = step.anchor.and(self.lit);
 
         // Every frame, after the parts are laid out: where the step's part is now, and if it
-        // moved, draw again.
+        // moved, draw again. The anchors are in window coordinates, the layer may not be.
         let me = cx.weak_entity();
         let anchor_id = step.anchor;
-        let shown = lit;
+        let (shown, shown_frame) = (lit, self.frame);
         let watch = canvas(
-            move |_, window, cx| {
-                let now = anchor_id.and_then(|id| take_anchor(window, id));
-                if now != shown {
+            move |bounds, window, cx| {
+                let now = anchor_id
+                    .and_then(|id| take_anchor(window, id))
+                    .map(|b| Bounds { origin: b.origin - bounds.origin, size: b.size });
+                if now != shown || Some(bounds) != shown_frame {
                     let _ = me.update(cx, |t, cx| {
                         t.lit = now;
+                        t.frame = Some(bounds);
                         cx.notify();
                     });
                 }
@@ -203,7 +213,9 @@ impl Render for Tour {
             |_, _, _, _| {},
         )
         .absolute()
-        .size_0();
+        .top_0()
+        .left_0()
+        .size_full();
 
         let scrim = p.scrim;
         let dim = |id: &'static str| {
@@ -262,12 +274,12 @@ impl Render for Tour {
                     Side::Right if l + w + GAP + CARD_W <= vw => (point(l + w + GAP, beside_y), Corner::TopLeft),
                     Side::Left if l - GAP - CARD_W >= 0. => (point(l - GAP, beside_y), Corner::TopRight),
                     Side::Right | Side::Left if l > vw - (l + w) => (point(l - GAP, beside_y), Corner::TopRight),
-                    _ if t + h + GAP + 160. <= vh => (point(centre_x, t + h + GAP), Corner::TopLeft),
+                    _ if t + h + GAP + CARD_H <= vh => (point(centre_x, t + h + GAP), Corner::TopLeft),
                     _ => (point(centre_x, t - GAP), Corner::BottomLeft),
                 };
                 gpui::anchored()
                     .position_mode(AnchoredPositionMode::Window)
-                    .position(point(px(at.x), px(at.y)))
+                    .position(point(px(at.x + ox), px(at.y + oy)))
                     .anchor(corner)
                     .snap_to_window_with_margin(px(10.))
                     .child(card)
