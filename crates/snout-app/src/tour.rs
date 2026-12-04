@@ -116,6 +116,9 @@ pub struct Tour {
     lit: Option<Bounds<Pixels>>,
     /// The tour layer in the window: inset by the window's shadow where the app draws its own frame.
     frame: Option<Bounds<Pixels>>,
+    /// Whether the step's part has been looked for since the step came on. Until then the card
+    /// waits, so it does not show centred for a frame before it moves beside the part.
+    measured: bool,
     focus: FocusHandle,
 }
 
@@ -124,7 +127,7 @@ impl Tour {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         // The first step's view is the workspace's to show (it is making this).
-        Self { workspace, steps: steps(), index: 0, lit: None, frame: None, focus }
+        Self { workspace, steps: steps(), index: 0, lit: None, frame: None, measured: false, focus }
     }
 
     /// The step on show, as its number from 0.
@@ -144,6 +147,7 @@ impl Tour {
 
     fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.lit = None;
+        self.measured = false;
         if self.steps[self.index].enter == Enter::ProjectView {
             let _ = self.workspace.update(cx, |ws, cx| ws.show_activity(Activity::Project, window, cx));
         }
@@ -196,16 +200,17 @@ impl Render for Tour {
         // moved, draw again. The anchors are in window coordinates, the layer may not be.
         let me = cx.weak_entity();
         let anchor_id = step.anchor;
-        let (shown, shown_frame) = (lit, self.frame);
+        let (shown, shown_frame, measured) = (lit, self.frame, self.measured);
         let watch = canvas(
             move |bounds, window, cx| {
                 let now = anchor_id
                     .and_then(|id| take_anchor(window, id))
                     .map(|b| Bounds { origin: b.origin - bounds.origin, size: b.size });
-                if now != shown || Some(bounds) != shown_frame {
+                if now != shown || Some(bounds) != shown_frame || !measured {
                     let _ = me.update(cx, |t, cx| {
                         t.lit = now;
                         t.frame = Some(bounds);
+                        t.measured = true;
                         cx.notify();
                     });
                 }
@@ -263,6 +268,7 @@ impl Render for Tour {
         let card = self.card(cx);
         // Beside the part, kept in the window; centred when the step points at nothing.
         let placed = match lit {
+            None if step.anchor.is_some() && !self.measured => div().into_any_element(),
             None => div().absolute().inset_0().flex().items_center().justify_center().child(card).into_any_element(),
             Some(b) => {
                 let (l, t) = (f32::from(b.origin.x) - PAD, f32::from(b.origin.y) - PAD);
