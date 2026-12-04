@@ -43,7 +43,9 @@ pub fn open(model: &Entity<Model>, window: &mut Window, cx: &mut gpui::App) {
         window.close_all_dialogs(cx);
     }
     let width = match dialog {
-        Dialog::Checkout | Dialog::Quit(_) => 600.,
+        Dialog::Checkout => 600.,
+        // Three buttons with their keys; Linux's are the longest.
+        Dialog::Quit(_) => 640.,
         Dialog::SignIn { .. } => 620.,
         Dialog::Error(_)
         | Dialog::Failed(_)
@@ -1680,6 +1682,126 @@ impl Render for DialogBody {
                 div().absolute().top(px(10.)).right(px(10.)).child(
                     IconButton::new("dialog-close", IconName::X, ts!("dialogs-close"))
                         .on_click(cx.listener(|this, _, w, cx| this.close(w, cx))),
+                ),
+            )
+    }
+}
+
+/// The answer to "save the changes?". Cancel, Esc and the close button drop the sender instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveAnswer {
+    Save,
+    DontSave,
+}
+
+/// Ask whether to save the changes to the tabs `names`, in the app's own dialog rather than
+/// the system's prompt.
+pub fn ask_to_save(
+    names: Vec<String>,
+    window: &mut Window,
+    cx: &mut gpui::App,
+) -> futures::channel::oneshot::Receiver<SaveAnswer> {
+    let (tx, rx) = futures::channel::oneshot::channel();
+    if window.has_active_dialog(cx) {
+        window.close_all_dialogs(cx);
+    }
+    let p = palette(cx);
+    let body = cx.new(|cx| SaveChanges { names, tx: Some(tx), focus: cx.focus_handle() });
+    let focus = body.clone();
+    window.open_dialog(cx, move |d, _, _| {
+        let enter = body.clone();
+        d.w(px(520.))
+            .p_0()
+            .bg(p.card)
+            .rounded(px(12.))
+            .close_button(false)
+            .child(body.clone())
+            .on_ok(move |_, window, cx| {
+                enter.update(cx, |b, cx| b.answer(SaveAnswer::Save, window, cx));
+                false
+            })
+    });
+    window.defer(cx, move |window, cx| focus.update(cx, |b, cx| window.focus(&b.focus, cx)));
+    rx
+}
+
+struct SaveChanges {
+    names: Vec<String>,
+    tx: Option<futures::channel::oneshot::Sender<SaveAnswer>>,
+    focus: FocusHandle,
+}
+
+impl SaveChanges {
+    fn answer(&mut self, answer: SaveAnswer, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tx) = self.tx.take() {
+            let _ = tx.send(answer);
+        }
+        window.close_dialog(cx);
+    }
+}
+
+impl Render for SaveChanges {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx);
+        let heading = match self.names.as_slice() {
+            [one] => t!("workspace-do-you-want-to-save-the-changes-you", one = one.clone()),
+            many => t!("workspace-do-you-want-to-save-the-changes-you-2", count = many.len().to_string()),
+        };
+        let subtitle = Some(ts!("workspace-your-changes-are-lost-if-you-dont-save").into());
+        // One file is named in the title already.
+        let files = (self.names.len() > 1).then(|| {
+            div()
+                .id("save-unsaved")
+                .max_h(px(150.))
+                .overflow_y_scrollbar()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .children(self.names.iter().enumerate().map(|(i, name)| {
+                    FileChip::new(("save-file", i), name.clone()).status(ts!("dialogs-unsaved"), p.warn).max_chars(40)
+                }))
+        });
+        let buttons = vec![
+            Button::new("cancel", CANCEL_ICON)
+                .debug_selector("save-cancel")
+                .focusable()
+                .label(ts!("settings-cancel"))
+                .kbd("Esc")
+                .on_click(cx.listener(|_, _, w, cx| w.close_dialog(cx)))
+                .into_any_element(),
+            Button::new("danger", IconName::Trash)
+                .debug_selector("save-discard")
+                .danger()
+                .focusable()
+                .label(ts!("workspace-dont-save"))
+                .kbd(crate::keymap::shown_keys("⌘⌫"))
+                .on_click(cx.listener(|this, _, w, cx| this.answer(SaveAnswer::DontSave, w, cx)))
+                .into_any_element(),
+            Button::new("ok", IconName::Save)
+                .debug_selector("save-ok")
+                .primary()
+                .focusable()
+                .label(ts!("cmd-save"))
+                .kbd("⏎")
+                .on_click(cx.listener(|this, _, w, cx| this.answer(SaveAnswer::Save, w, cx)))
+                .into_any_element(),
+        ];
+        div()
+            .relative()
+            .track_focus(&self.focus)
+            .key_context("SnoutDialog")
+            .on_action(cx.listener(|this, _: &ConfirmDestructive, w, cx| this.answer(SaveAnswer::DontSave, w, cx)))
+            .flex()
+            .flex_col()
+            .text_color(p.fg)
+            .child(dialog_header(Tone::Warning, Some(spots::warning()), heading, subtitle, &p))
+            .when_some(files, |d, files| d.child(dialog_body().child(files)))
+            .when(self.names.len() <= 1, |d| d.child(div().h(px(12.))))
+            .child(dialog_footer(None, buttons, &p))
+            .child(
+                div().absolute().top(px(10.)).right(px(10.)).child(
+                    IconButton::new("save-close", IconName::X, ts!("dialogs-close"))
+                        .on_click(cx.listener(|_, _, w, cx| w.close_dialog(cx))),
                 ),
             )
     }

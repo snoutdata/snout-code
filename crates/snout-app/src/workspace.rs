@@ -20,6 +20,7 @@ use gpui_component::dock::{
 use snout_core::{FileEntry, PullMode, on_disk, stage_paths, unstage_paths};
 
 use crate::components::sheet;
+use crate::dialogs::SaveAnswer;
 use crate::editor::{EditorEvent, EditorPanel};
 use crate::git_view::GitView;
 use crate::menus::{self, *};
@@ -870,23 +871,14 @@ impl Workspace {
             then(self, window, cx);
             return true;
         }
-        let message = match dirty.as_slice() {
-            [one] => t!("workspace-do-you-want-to-save-the-changes-you", one = (one.read(cx).tab_name()).to_string()),
-            many => t!("workspace-do-you-want-to-save-the-changes-you-2", count = (many.len()).to_string()),
-        };
-        let answer = window.prompt(
-            gpui::PromptLevel::Warning,
-            &message,
-            Some(ts!("workspace-your-changes-are-lost-if-you-dont-save")),
-            &[ts!("cmd-save"), ts!("workspace-dont-save"), ts!("settings-cancel")],
-            cx,
-        );
+        let names = dirty.iter().map(|e| e.read(cx).tab_name().to_string()).collect();
+        let answer = crate::dialogs::ask_to_save(names, window, cx);
         let this = cx.weak_entity();
         window
             .spawn(cx, async move |cx| {
                 let Ok(answer) = answer.await else { return };
                 match answer {
-                    0 => {
+                    SaveAnswer::Save => {
                         // Written off the UI thread; a save that fails stops here.
                         let Ok(saves) = cx
                             .update(|_, cx| dirty.iter().map(|e| e.update(cx, |e, cx| e.save(cx))).collect::<Vec<_>>())
@@ -901,14 +893,13 @@ impl Workspace {
                             return;
                         }
                     }
-                    1 => {
+                    SaveAnswer::DontSave => {
                         let _ = cx.update(|_, cx| {
                             for e in &dirty {
                                 e.update(cx, |e, cx| e.discard(cx));
                             }
                         });
                     }
-                    _ => return,
                 }
                 let _ = cx.update(|window, cx| {
                     let _ = this.update(cx, |this, cx| then(this, window, cx));
