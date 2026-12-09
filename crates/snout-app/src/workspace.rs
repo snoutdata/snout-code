@@ -171,6 +171,8 @@ pub struct Workspace {
     pub hierarchy: Entity<crate::lang::hierarchy::HierarchyWindow>,
     /// The Claude Changes tool window, and the session's changes it shows.
     pub claude_changes: Entity<crate::claude_ide::panel::ChangesPanel>,
+    /// The Git view's Repositories box, with its Commit tab.
+    pub repositories: Entity<ProjectsView>,
     /// Every panel the window made, and where it goes when a layout does not place it.
     panels: Vec<(Arc<dyn BasePanelView>, DockPlacement)>,
     /// The project whose tabs show.
@@ -398,7 +400,7 @@ impl Workspace {
         let output = cx.new(|cx| OutputPanel::new(model.clone(), cx));
         let console = crate::console::build(&model, window, cx);
         let console_view = console.as_ref().map(|c| c.view());
-        let git = cx.new(|cx| GitView::new(model.clone(), projects.into(), console_view, window, cx));
+        let git = cx.new(|cx| GitView::new(model.clone(), projects.clone().into(), console_view, window, cx));
         let (dock, _skin) = crate::tabs::dock_area("snout-code", Some(LAYOUT_VERSION), window, cx);
 
         // Every panel, where it goes when the saved layout does not place it.
@@ -677,6 +679,7 @@ impl Workspace {
             structure,
             hierarchy,
             claude_changes,
+            repositories: projects,
             panels,
             shown: root.clone(),
             _save_layout: None,

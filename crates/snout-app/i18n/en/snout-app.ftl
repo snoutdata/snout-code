@@ -2502,3 +2502,15 @@ editor-untitled = Untitled-{ $n }
 tabs-close-all-tabs = Close All Tabs
 tabs-close-unmodified-tabs = Close Unmodified Tabs
 cmd-reopen-closed-tab = Reopen Closed Tab
+commit-changes = Changes
+commit-unversioned-files = Unversioned Files
+commit-files = { $count ->
+    [one] 1 file
+   *[other] { $count } files
+    }
+commit-no-repository = No repository
+commit-pick-a-repository = Pick a repository to commit to.
+commit-the-working-tree-is-clean = The working tree is clean.
+core-scope-checked = { $n } checked
+core-what-checked-file = the checked file
+core-what-checked = the { $n } checked files

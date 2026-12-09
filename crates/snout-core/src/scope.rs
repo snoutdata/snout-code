@@ -4,7 +4,7 @@
 use crate::{Change, FileEntry, Status};
 
 /// What Commit records: the staged changes; with nothing staged, the selected files, or
-/// every changed file when none is selected.
+/// every changed file when none is selected. With the Commit tab in front, the checked files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scope {
     Staged(usize),
@@ -13,12 +13,32 @@ pub enum Scope {
         paths: Vec<String>,
         all: bool,
     },
+    /// The files checked in the Commit tab, alone, whatever is staged: their paths (both of
+    /// a rename's) and the untracked among them, which the commit adds.
+    Checked {
+        files: usize,
+        paths: Vec<String>,
+        untracked: Vec<String>,
+    },
     /// Amending with nothing new: only the message changes.
     MessageOnly,
     Nothing,
 }
 
 impl Scope {
+    /// The Commit tab's scope: the `checked` files alone. With none checked, amending
+    /// changes only the message when nothing is staged either.
+    pub fn checked(status: &Status, checked: &[FileEntry], amend: bool) -> Self {
+        if checked.is_empty() {
+            return if amend && status.staged_count() == 0 { Scope::MessageOnly } else { Scope::Nothing };
+        }
+        Scope::Checked {
+            files: checked.len(),
+            paths: checked.iter().flat_map(|f| std::iter::once(f.path.clone()).chain(f.orig_path.clone())).collect(),
+            untracked: checked.iter().filter(|f| f.is_untracked()).map(|f| f.path.clone()).collect(),
+        }
+    }
+
     /// See [`Scope`]. `selected` are the selected entries of `status`.
     pub fn of(status: &Status, selected: &[FileEntry], amend: bool) -> Self {
         let staged = status.staged_count();
@@ -47,6 +67,7 @@ impl Scope {
             Scope::Staged(n) => format!("{n} staged"),
             Scope::Files { paths, all: true } => format!("all {} changed", paths.len()),
             Scope::Files { paths, all: false } => format!("{} selected", paths.len()),
+            Scope::Checked { files, .. } => format!("{files} checked"),
             Scope::MessageOnly => "message only".to_owned(),
             Scope::Nothing => "nothing to commit".to_owned(),
         }
@@ -60,6 +81,8 @@ impl Scope {
             Scope::Files { paths, all: true } => format!("all {} changed files", paths.len()),
             Scope::Files { paths, .. } if paths.len() == 1 => "the selected file".to_owned(),
             Scope::Files { paths, .. } => format!("the {} selected files", paths.len()),
+            Scope::Checked { files: 1, .. } => "the checked file".to_owned(),
+            Scope::Checked { files, .. } => format!("the {files} checked files"),
             Scope::MessageOnly => "the new message for the last commit".to_owned(),
             Scope::Nothing => "nothing".to_owned(),
         }

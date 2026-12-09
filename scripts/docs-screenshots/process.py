@@ -54,6 +54,7 @@ SPEC = {
     "processes-window": ("processes-light", None),
     "git-view": ("git-view-light", None),
     "git-commit": ("git-commit-light", None),
+    "commit-tab": ("commit-tab-light", None),
     "git-diff-window": ("git-diff-window-light", None),
     "git-discard": ("git-discard-light", None),
     "git-error": ("git-error-light", None),

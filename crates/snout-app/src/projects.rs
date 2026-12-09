@@ -1,6 +1,7 @@
 //! The Projects panel: the repository list, in groups, with the open repository
 //! expandable into its directory tree. Picking a directory narrows the Git Panel's changed
 //! files to it; picking the repository shows them all again. Repositories drag onto groups.
+//! A Commit tab shares the box: the shown repository's changes, checked, to commit.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -16,13 +17,13 @@ use gpui_component::scroll::ScrollableElement as _;
 use snout_core::Tracking;
 use snout_core::groups::{arrange, dir_name, short};
 
-use crate::components::RowState;
+use crate::components::{IconName, RowState};
 use crate::model::{Action, Model};
 use crate::theme::{Palette, palette};
 use snout_core::art::Glyph;
 
 use crate::art::glyph;
-use crate::look::{self, Trigger, chip, separator, title};
+use crate::look::{self, Trigger, chip, separator};
 
 /// What a repository row carries while it is dragged.
 #[derive(Clone)]
@@ -61,6 +62,8 @@ pub struct ProjectsView {
     present: crate::host::Facts<bool>,
     /// The repository a single click picked out: a double click shows it in the panel.
     picked: Option<PathBuf>,
+    /// The Commit tab (the model says whether it is in front).
+    pub commit: Entity<crate::commit_tab::CommitTab>,
 }
 
 impl ProjectsView {
@@ -77,7 +80,8 @@ impl ProjectsView {
         })
         .detach();
         cx.observe(&model, |_, _, cx| cx.notify()).detach();
-        Self { model, filter, toggled: HashSet::new(), present: Default::default(), picked: None }
+        let commit = cx.new(|cx| crate::commit_tab::CommitTab::new(model.clone(), cx));
+        Self { model, filter, toggled: HashSet::new(), present: Default::default(), picked: None, commit }
     }
 
     fn is_open(&self, key: &str, default: bool) -> bool {
@@ -119,9 +123,55 @@ pub fn open_items(menu: PopupMenu, model: &Entity<Model>) -> PopupMenu {
     )
 }
 
+impl ProjectsView {
+    /// The tabs at the top of the box: Repositories and Commit.
+    fn tabs(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let p = palette(cx);
+        let commit = self.model.read(cx).commit_tab;
+        let changed = self.model.read(cx).status.files.len();
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .min_w_0()
+            .child(
+                look::toggle("tab-repositories", IconName::FolderTree, ts!("projects-repositories"), !commit, &p)
+                    .debug_selector(|| "tab-repositories".into())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.model.update(cx, |m, cx| {
+                            m.commit_tab = false;
+                            cx.notify();
+                        });
+                    })),
+            )
+            .child(
+                look::toggle("tab-commit", IconName::GitCommitHorizontal, ts!("cmd-commit"), commit, &p)
+                    .debug_selector(|| "tab-commit".into())
+                    .when(changed > 0, |d| d.child(chip(changed.to_string(), p.fg_dim, &p)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.model.update(cx, |m, cx| {
+                            m.commit_tab = true;
+                            cx.notify();
+                        });
+                    })),
+            )
+    }
+}
+
 impl Render for ProjectsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
+        if self.model.read(cx).commit_tab {
+            let tabs = self.tabs(cx);
+            return div()
+                .id("projects")
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().flex_none().h(px(22.)).flex().items_center().child(tabs))
+                .child(separator(&p))
+                .child(div().flex_1().min_h_0().child(self.commit.clone()));
+        }
         let model = self.model.clone();
         let m = self.model.read(cx);
         let (groups, loose) = arrange(&m.settings.repos, &m.settings.groups);
@@ -244,16 +294,7 @@ impl Render for ProjectsView {
             .size_full()
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .flex_none()
-                    .h(px(20.))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(title(ts!("projects-repositories")))
-                    .child(add),
-            )
+            .child(div().flex_none().h(px(22.)).flex().items_center().justify_between().child(self.tabs(cx)).child(add))
             .child(separator(&p))
             .when(many, |d| d.child(look::field(&self.filter, false, None, &p)).child(div().h(px(4.))))
             .child(

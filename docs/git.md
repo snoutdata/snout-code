@@ -147,6 +147,8 @@ You do not have to stage first. The label beside the Commit button says what the
 - otherwise the files selected in Files;
 - otherwise every changed file.
 
+With the [Commit tab](#the-commit-tab) in front, it takes the files checked there instead.
+
 **Amend last commit** replaces the last commit with this one. With nothing new to add, only its message changes.
 
 ### Draft the message with your agent
@@ -158,6 +160,23 @@ You do not need the console open first. If it is closed, it opens as the agent's
 Picking another agent or starting a new session while a Draft is writing ends that Draft, and the Commit pane says so. Click **Draft** again to ask the new agent.
 
 Draft needs no extra permission from the agent. An agent whose sandbox cuts it off from SnoutCode, such as Codex, reads the change and leaves the message in SnoutCode's private folder for this window, so it does not stop to ask for approval.
+
+## The Commit tab
+
+The Repositories box has a second tab, **Commit**, for picking the files to commit by checking them. Click **Commit** at the top of the box to switch to it, and **Repositories** to switch back; the tab shows how many files changed. It takes the box's room only while it is in front.
+
+![The Commit tab, with the Commit pane taking the checked files](images/commit-tab.png)
+
+The tab lists the shown repository's changed files in a tree:
+
+- **Changes**: the files Git tracks that changed, by folder. They start checked.
+- **Unversioned Files**: the files Git does not know yet. They start unchecked.
+
+Check the files the commit takes. A folder's or a group's box checks or unchecks everything in it, and shows a dash when only some of it is checked. Click a group or a folder to fold it. A long folder path shows its last names, and the whole path when you point at it.
+
+Click a file to see its diff in Changes, as a click in Files does; the click does not change what is checked. Double-click a file to open it in the editor. Right-click it for **Open in Editor**, **Show History**, **Reveal in Finder** and **Copy path**.
+
+While the tab is in front, the [Commit pane](#commit) commits the checked files: the line beside its button says how many, and **Draft** writes the message from them. The commit takes the checked files as they are on disk, and nothing else: what you staged of other files stays staged for later. Unversioned files you checked are added. Switch back to Repositories and the Commit pane commits what is staged, or the files selected in Files, as before.
 
 ## Check Out
 

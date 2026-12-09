@@ -253,12 +253,24 @@ impl Repo {
     /// staged changes, or with `amend` everything the amended commit would hold. `paths`
     /// are added first, as [`Repo::commit`] would add them, in a scratch copy of the index.
     pub fn commit_patch(&self, amend: bool, paths: &[String]) -> Result<String> {
+        self.patch_of(amend, paths, false)
+    }
+
+    /// The patch of a commit of `paths` alone, as [`Repo::commit_paths`] makes it: what else
+    /// is staged stays out (amending, the last commit's own changes stay in).
+    pub fn paths_patch(&self, amend: bool, paths: &[String]) -> Result<String> {
+        self.patch_of(amend, paths, !amend)
+    }
+
+    fn patch_of(&self, amend: bool, paths: &[String], only: bool) -> Result<String> {
         let base = amend && self.git(&["rev-parse", "-q", "--verify", "HEAD^"]).is_ok();
         let mut args = vec!["diff", "--cached", "--no-ext-diff", "--find-renames"];
         if base {
             args.push("HEAD^");
         }
         let stat_args = [&args[..], &["--stat=100"]].concat();
+        let (args, stat_args) =
+            if only { (with_paths(&args, paths), with_paths(&stat_args, paths)) } else { (args, stat_args) };
         if paths.is_empty() {
             let stat = self.git(&stat_args)?.stdout_str();
             return Ok(format!("{stat}\n{}", self.git(&args)?.stdout_str()));
@@ -443,6 +455,29 @@ impl Repo {
         self.stage(paths)?;
         if let Err(e) = run_with_stdin(&*self.host, &self.root, &args, Some(message.as_bytes())) {
             let _ = self.unstage(paths);
+            return Err(e);
+        }
+        Ok(self.git(&["log", "-1", "--format=%h %s"])?.stdout_str().trim_end().to_owned())
+    }
+
+    /// Commit `paths` alone, as they are in the working tree, whatever else is staged: what
+    /// is staged of other files stays staged. `untracked` (some of `paths`) are added first,
+    /// and taken out of the index again when the commit fails. A rename needs both its paths.
+    pub fn commit_paths(&self, message: &str, amend: bool, paths: &[String], untracked: &[String]) -> Result<String> {
+        if message.trim().is_empty() {
+            return Err(Error::Invalid("commit message is empty".into()));
+        }
+        if paths.is_empty() {
+            return Err(Error::Invalid("no files to commit".into()));
+        }
+        self.stage(untracked)?;
+        let mut args = vec!["commit", "-q", "-F", "-", "--only"];
+        if amend {
+            args.push("--amend");
+        }
+        let args = with_paths(&args, paths);
+        if let Err(e) = run_with_stdin(&*self.host, &self.root, &args, Some(message.as_bytes())) {
+            let _ = self.unstage(untracked);
             return Err(e);
         }
         Ok(self.git(&["log", "-1", "--format=%h %s"])?.stdout_str().trim_end().to_owned())
@@ -742,5 +777,57 @@ mod tests {
 
         fs::remove_dir_all(repo.root()).unwrap();
         fs::remove_dir_all(&remote).unwrap();
+    }
+
+    #[test]
+    fn committing_paths_takes_them_alone_and_leaves_the_rest_staged() {
+        let repo = scratch_repo("commit-paths");
+        for f in ["a.txt", "b.txt", "old.txt"] {
+            fs::write(repo.root().join(f), "one\n").unwrap();
+        }
+        repo.commit_paths(
+            "first",
+            false,
+            &["a.txt".into(), "b.txt".into(), "old.txt".into()],
+            &["a.txt".into(), "b.txt".into(), "old.txt".into()],
+        )
+        .unwrap();
+        assert!(repo.status().unwrap().files.is_empty(), "the first commit takes untracked files");
+
+        fs::write(repo.root().join("a.txt"), "two\n").unwrap();
+        fs::write(repo.root().join("b.txt"), "two\n").unwrap();
+        repo.stage(&["b.txt".into()]).unwrap();
+        fs::write(repo.root().join("new.txt"), "new\n").unwrap();
+        run(repo.root(), &["mv", "old.txt", "moved.txt"]).unwrap();
+        let summary = repo
+            .commit_paths(
+                "pick",
+                false,
+                &["a.txt".into(), "new.txt".into(), "moved.txt".into(), "old.txt".into()],
+                &["new.txt".into()],
+            )
+            .unwrap();
+        assert!(summary.ends_with("pick"));
+        let files: Vec<String> = repo.commit_details("HEAD").unwrap().files.into_iter().map(|f| f.path).collect();
+        assert!(files.contains(&"a.txt".to_owned()) && files.contains(&"new.txt".to_owned()), "{files:?}");
+        assert!(files.contains(&"moved.txt".to_owned()) && !files.contains(&"b.txt".to_owned()), "{files:?}");
+        let st = repo.status().unwrap();
+        let left: Vec<(&str, bool)> = st.files.iter().map(|f| (f.path.as_str(), f.has_staged())).collect();
+        assert_eq!(left, [("b.txt", true)], "what was staged of the rest stays staged");
+
+        // A failed commit takes the untracked files it added out of the index again.
+        fs::write(repo.root().join("c.txt"), "c\n").unwrap();
+        let hook = repo.root().join(".git/hooks/pre-commit");
+        fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(repo.commit_paths("no", false, &["c.txt".into()], &["c.txt".into()]).is_err());
+            let c = repo.status().unwrap().files.into_iter().find(|f| f.path == "c.txt").unwrap();
+            assert!(c.is_untracked(), "{c:?}");
+        }
+        fs::remove_dir_all(repo.root()).unwrap();
     }
 }

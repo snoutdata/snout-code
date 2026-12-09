@@ -663,6 +663,26 @@ fn git(projects: &Path, theme: ThemeChoice, mode: &str) {
         w.snap("git-commit-light");
         w.act(Action::CloseCommit);
         w.pump(1, &mut |_| false);
+        // The Commit tab beside Repositories: the changes checked, one shown in Changes, and
+        // the Commit pane taking the checked files.
+        w.with(|_, _, cx| {
+            model.update(cx, |m, cx| {
+                m.commit_tab = true;
+                m.click_file("src/main/java/com/example/shop/service/PriceCalculator.java", false, false, cx);
+                m.commit_msg = "Make the bulk discount configurable".into();
+                cx.emit(snout_app::model::ModelEvent::Message);
+            });
+        });
+        w.pump(2, &mut |_| false);
+        w.snap("commit-tab-light");
+        w.with(|_, _, cx| {
+            model.update(cx, |m, cx| {
+                m.commit_tab = false;
+                m.commit_msg.clear();
+                cx.emit(snout_app::model::ModelEvent::Message);
+            });
+        });
+        w.pump(1, &mut |_| false);
         // Discard asks first, with the files it would put back.
         let entries = w.cx.update(|cx| {
             model

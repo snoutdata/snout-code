@@ -9,6 +9,7 @@ pub mod art;
 pub mod background;
 pub mod branch_popup;
 pub mod claude_ide;
+pub mod commit_tab;
 pub mod components;
 pub mod console;
 pub mod core_text;
@@ -73,6 +74,8 @@ mod angular_tests;
 mod blame_tests;
 #[cfg(test)]
 mod code_tests;
+#[cfg(test)]
+mod commit_tab_tests;
 #[cfg(test)]
 mod fix_tests;
 #[cfg(test)]

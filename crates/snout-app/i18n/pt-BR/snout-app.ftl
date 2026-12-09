@@ -2521,3 +2521,18 @@ editor-untitled = Sem título-{ $n }
 tabs-close-all-tabs = Fechar todas as abas
 tabs-close-unmodified-tabs = Fechar as abas sem alterações
 cmd-reopen-closed-tab = Reabrir a aba fechada
+commit-changes = Alterações
+commit-unversioned-files = Arquivos não versionados
+commit-files = { $count ->
+    [one] 1 arquivo
+   *[other] { $count } arquivos
+    }
+commit-no-repository = Nenhum repositório
+commit-pick-a-repository = Escolha um repositório para fazer commit.
+commit-the-working-tree-is-clean = A árvore de trabalho está limpa.
+core-scope-checked = { $n ->
+    [one] { $n } marcado
+   *[other] { $n } marcados
+    }
+core-what-checked-file = o arquivo marcado
+core-what-checked = os { $n } arquivos marcados

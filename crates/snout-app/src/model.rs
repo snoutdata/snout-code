@@ -1,7 +1,7 @@
 //! The Git Panel's state and everything it does, with no drawing: the GPUI counterpart of
 //! the egui app's `SnoutApp` minus its panes. Views read it and send it [`Action`]s.
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -630,6 +630,16 @@ impl GitSide {
     }
 }
 
+/// The Commit tab's checks, against their defaults, in the repository at `root`.
+#[derive(Default, Clone, Debug)]
+pub struct Checks {
+    pub root: Option<PathBuf>,
+    /// Tracked changes left out of the commit: they start checked.
+    pub excluded: HashSet<String>,
+    /// Unversioned files taken into it: they start unchecked.
+    pub included: HashSet<String>,
+}
+
 pub struct Model {
     pub settings: Settings,
     store: Option<Store>,
@@ -676,6 +686,9 @@ pub struct Model {
     pub snapshots: u64,
     pub commit_msg: String,
     pub amend: bool,
+    /// The Commit tab is in front of the Repositories box: Commit takes its checked files.
+    pub commit_tab: bool,
+    pub checks: Checks,
     pub draft: Option<DraftAsk>,
     _draft_watch: Option<Task<()>>,
     pub journal_filter: String,
@@ -837,6 +850,8 @@ impl Model {
             snapshots: 0,
             commit_msg: String::new(),
             amend: false,
+            commit_tab: false,
+            checks: Checks::default(),
             draft: None,
             _draft_watch: None,
             journal_filter: String::new(),
@@ -949,7 +964,43 @@ impl Model {
     }
 
     pub fn commit_scope(&self) -> Scope {
+        if self.commit_tab {
+            return Scope::checked(&self.status, &self.checked_entries(), self.amend);
+        }
         Scope::of(&self.status, &self.selected_entries(), self.amend)
+    }
+
+    /// Whether the Commit tab has the file checked: changes start checked, unversioned
+    /// files not, and the checks start again in another repository.
+    pub fn is_checked(&self, f: &FileEntry) -> bool {
+        let ours = self.checks.root.is_some() && self.checks.root == self.repo_root();
+        if f.is_untracked() {
+            ours && self.checks.included.contains(&f.path)
+        } else {
+            !(ours && self.checks.excluded.contains(&f.path))
+        }
+    }
+
+    /// Check or uncheck `files` in the Commit tab.
+    pub fn set_checked<'a>(&mut self, files: impl IntoIterator<Item = &'a FileEntry>, on: bool) {
+        let root = self.repo_root();
+        if self.checks.root != root {
+            self.checks = Checks { root, ..Checks::default() };
+        }
+        for f in files {
+            let path = f.path.clone();
+            match (f.is_untracked(), on) {
+                (true, true) => self.checks.included.insert(path),
+                (true, false) => self.checks.included.remove(&path),
+                (false, true) => self.checks.excluded.remove(&path),
+                (false, false) => self.checks.excluded.insert(path),
+            };
+        }
+    }
+
+    /// The changed files the Commit tab has checked.
+    pub fn checked_entries(&self) -> Vec<FileEntry> {
+        self.status.files.iter().filter(|f| self.is_checked(f)).cloned().collect()
     }
 
     pub fn can_commit(&self) -> bool {
@@ -2161,14 +2212,20 @@ impl Model {
     fn start_draft(&mut self, cx: &mut Context<Self>) {
         let Some(repo) = self.repo.clone() else { return };
         let Some(root) = self.project_root() else { return };
-        let (amend, paths) = (self.amend, self.commit_scope().paths());
+        let scope = self.commit_scope();
+        let only = matches!(scope, Scope::Checked { .. });
+        let (amend, paths) = match scope {
+            Scope::Checked { paths, .. } => (self.amend, paths),
+            scope => (self.amend, scope.paths()),
+        };
         // When amending, the last subject is the one being rewritten.
         let recent: Vec<String> =
             self.log.iter().skip(usize::from(self.amend)).take(12).map(|c| c.summary.clone()).collect();
         let notes = self.commit_msg.clone();
         self.starting_draft = true;
         let read = cx.background_executor().spawn(async move {
-            let patch = repo.commit_patch(amend, &paths).map_err(|e| e.to_string())?;
+            let patch = if only { repo.paths_patch(amend, &paths) } else { repo.commit_patch(amend, &paths) };
+            let patch = patch.map_err(|e| e.to_string())?;
             let recent: Vec<&str> = recent.iter().map(String::as_str).collect();
             Ok::<_, String>(draft_brief(&recent, &notes, amend, &patch))
         });
@@ -2545,14 +2602,23 @@ impl Model {
                 if !self.can_commit() {
                     return;
                 }
-                let (message, amend, paths) = (self.commit_msg.clone(), self.amend, self.commit_scope().paths());
+                let (message, amend) = (self.commit_msg.clone(), self.amend);
+                let scope = self.commit_scope();
                 self.queue(cx, move |repo| {
-                    let r = repo.commit(&message, amend, &paths).map_err(|e| e.to_string());
+                    let r = match &scope {
+                        Scope::Checked { paths, untracked, .. } => repo.commit_paths(&message, amend, paths, untracked),
+                        scope => repo.commit(&message, amend, &scope.paths()),
+                    };
+                    let r = r.map_err(|e| e.to_string());
+                    let checked = matches!(scope, Scope::Checked { .. });
                     Box::new(move |m, cx| match r {
                         Ok(summary) => {
                             m.done(t!("model-committed", summary = summary.to_string()));
                             m.commit_msg.clear();
                             m.amend = false;
+                            if checked {
+                                m.checks = Checks::default();
+                            }
                             cx.emit(ModelEvent::Message);
                         }
                         Err(e) => m.fail(e, cx),

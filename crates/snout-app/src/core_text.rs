@@ -27,6 +27,7 @@ pub fn scope_label(scope: &Scope) -> String {
         Scope::Staged(n) => t!("core-scope-staged", n = ((*n) as u64)),
         Scope::Files { paths, all: true } => t!("core-scope-all-changed", n = ((paths.len()) as u64)),
         Scope::Files { paths, all: false } => t!("core-scope-selected", n = ((paths.len()) as u64)),
+        Scope::Checked { files, .. } => t!("core-scope-checked", n = (*files as u64)),
         Scope::MessageOnly => t!("core-scope-message-only"),
         Scope::Nothing => t!("core-scope-nothing"),
     }
@@ -40,6 +41,8 @@ pub fn scope_what(scope: &Scope) -> String {
         Scope::Files { paths, all: true } => t!("core-what-all-changed", n = paths.len().to_string()),
         Scope::Files { paths, .. } if paths.len() == 1 => t!("core-what-selected-file"),
         Scope::Files { paths, .. } => t!("core-what-selected", n = paths.len().to_string()),
+        Scope::Checked { files: 1, .. } => t!("core-what-checked-file"),
+        Scope::Checked { files, .. } => t!("core-what-checked", n = files.to_string()),
         Scope::MessageOnly => t!("core-what-message"),
         Scope::Nothing => t!("core-what-nothing"),
     }
