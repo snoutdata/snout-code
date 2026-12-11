@@ -38,7 +38,9 @@ use crate::settings::ThemeChoice;
 use crate::theme::{Palette, mix, palette};
 use crate::ui::{change_pill, state_pills as file_pills};
 
+mod conflicts;
 mod diff_window;
+pub use conflicts::{ConflictWindow, ConflictWindowView, SolverLine, solver_lines};
 pub use diff_window::{DiffWindow, DiffWindowView, NextChange, PreviousChange, change_starts};
 
 /// A pane edge the pointer can drag.
@@ -239,6 +241,8 @@ pub struct GitView {
     /// A file's diff in a window of its own (a double click in Files), its scroll and the
     /// focus its ⌘C needs.
     pub diff_window: Option<DiffWindow>,
+    /// The conflict solver, in a window of its own.
+    pub conflict_window: Option<ConflictWindow>,
     window_diff_scroll: gpui::UniformListScrollHandle,
     window_diff_focus: FocusHandle,
 }
@@ -302,6 +306,9 @@ impl GitView {
         })
         .detach();
         cx.subscribe_in(&model, window, |this, model, e: &ModelEvent, window, cx| {
+            if let ModelEvent::ResolveConflicts(path) = e {
+                this.open_conflict_window(path.clone(), window, cx);
+            }
             if *e == ModelEvent::Message {
                 let text = model.read(cx).commit_msg.clone();
                 this.message.update(cx, |s, cx| s.set_value(text, window, cx));
@@ -354,6 +361,7 @@ impl GitView {
             diff_sel: None,
             diff_selecting: false,
             diff_window: None,
+            conflict_window: None,
             window_diff_scroll: gpui::UniformListScrollHandle::new(),
             window_diff_focus: cx.focus_handle(),
             diff_drag_at: Point::default(),
@@ -1092,6 +1100,7 @@ impl GitView {
                             if is_selected { model.read(cx).selected_entries() } else { vec![f.clone()] };
                         let (model, root) = (model.clone(), root.clone());
                         let (path, f2) = (f.path.clone(), f.clone());
+                        let conflicted = f.conflicted;
                         let cells = vec![
                             file_label(f.file_name().to_owned(), &p).into_any_element(),
                             if tight_pills {
@@ -1113,9 +1122,16 @@ impl GitView {
                                 let (model, view) = (model.clone(), view.clone());
                                 move |e: &ClickEvent, window, cx| {
                                     let mods = e.modifiers();
-                                    // A double click: the file's diff in a sheet, whole.
+                                    // A double click: the file's diff in a window, whole; a
+                                    // conflicted file in the conflict solver.
                                     if e.click_count() == 2 && !mods.shift && !mods.platform {
-                                        let _ = view.update(cx, |g, cx| g.open_diff_window(&path, window, cx));
+                                        let _ = view.update(cx, |g, cx| {
+                                            if conflicted {
+                                                g.open_conflict_window(Some(path.clone()), window, cx)
+                                            } else {
+                                                g.open_diff_window(&path, window, cx)
+                                            }
+                                        });
                                         return;
                                     }
                                     model.update(cx, |m, cx| m.click_file(&path, mods.shift, mods.platform, cx));
@@ -1138,6 +1154,27 @@ impl GitView {
                                         let a = a.clone();
                                         model.update(cx, |m, cx| m.handle(a, cx))
                                     }
+                                };
+                                let conflicts: Vec<String> =
+                                    entries.iter().filter(|e| e.conflicted).map(|e| e.path.clone()).collect();
+                                let menu = match conflicts.first() {
+                                    Some(first) => menu
+                                        .item(
+                                            PopupMenuItem::new(ts!("git-resolve-conflict"))
+                                                .icon(crate::components::menu_icon(
+                                                    crate::components::IconName::GitMerge,
+                                                ))
+                                                .on_click(send(Action::ResolveConflicts(Some(first.clone())))),
+                                        )
+                                        .item(
+                                            PopupMenuItem::new(ts!("conflict-resolve-with-ai"))
+                                                .icon(crate::components::menu_icon(
+                                                    crate::components::IconName::Sparkles,
+                                                ))
+                                                .on_click(send(Action::ResolveWithAgent)),
+                                        )
+                                        .separator(),
+                                    None => menu,
                                 };
                                 let mut menu = menu
                                     .item(
@@ -2221,10 +2258,12 @@ impl Render for GitView {
                     .child(div().flex_none().h(px(changes_h)).flex().flex_col().child(self.changes(cx)))
                     .into_any_element()
             };
+            let bar = if in_commit { None } else { self.conflict_bar(cx) };
             div()
                 .size_full()
                 .flex()
                 .flex_col()
+                .children(bar)
                 .child(div().flex_1().min_h_0().child(top))
                 .child(self.handle(Split::Journal, cx))
                 .child(div().flex_none().h(px(journal_h)).flex().flex_col().child(self.journal(cx)))

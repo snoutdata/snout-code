@@ -2536,3 +2536,82 @@ core-scope-checked = { $n ->
     }
 core-what-checked-file = le fichier coché
 core-what-checked = les { $n } fichiers cochés
+
+## Conflits : la barre au-dessus de Fichiers, et le solveur de conflits.
+
+agents-asked-to-resolve-conflicts = { $name } sollicité pour résoudre les conflits
+model-resolved = { $path } résolu
+model-skipped-the-commit = Commit ignoré
+model-stopped-on-conflicts = Arrêté sur des conflits : résolvez-les, puis continuez
+core-op-committed-merge = Fusion validée
+core-op-continued-rebase = Rebase poursuivi
+core-op-continued-cherry-pick = Cherry-pick poursuivi
+core-op-continued-revert = Revert poursuivi
+core-op-aborted-merge = Fusion annulée
+core-op-aborted-rebase = Rebase annulé
+core-op-aborted-cherry-pick = Cherry-pick annulé
+core-op-aborted-revert = Revert annulé
+git-resolve-conflict = Résoudre le conflit…
+conflict-merging = Fusion de { $incoming } dans { $head }
+conflict-merging-into = Fusion dans { $head }
+conflict-rebasing = Rebase de { $branch } sur { $onto }
+conflict-rebasing-step = Rebase de { $branch } sur { $onto }, commit { $a } sur { $b }
+conflict-cherry-picking = Cherry-pick d'un commit
+conflict-reverting = Revert d'un commit
+conflict-your-changes-clash = Vos modifications non validées entrent en conflit avec ce qui est arrivé
+conflict-files-left = { $count ->
+    [one] Un fichier a des conflits à résoudre.
+   *[other] { $count } fichiers ont des conflits à résoudre.
+    }
+conflict-all-resolved = Tous les conflits sont résolus.
+conflict-resolve = Résoudre…
+conflict-resolve-with-ai = Résoudre avec l'IA
+conflict-resolve-with-tip = Demander à { $agent } dans la console de résoudre les conflits
+conflict-commit-merge = Valider la fusion
+conflict-continue = Continuer
+conflict-skip-commit = Ignorer le commit
+conflict-abort = Annuler
+conflict-abort-tip = Tout défaire : la branche et les fichiers reviennent à leur état d'avant
+conflict-solver = Solveur de conflits
+conflict-files = Fichiers en conflit
+conflict-result = Résultat
+conflict-incoming = Entrant
+conflict-side-yours-named = Le vôtre : { $name }
+conflict-side-incoming-named = Entrant : { $name }
+conflict-side-your-commit = Le vôtre : votre commit
+conflict-side-the-commit = Entrant : le commit
+conflict-side-your-changes = Le vôtre : vos modifications non validées
+conflict-n-of = Conflit { $n } sur { $count }
+conflict-count = { $count } conflits
+conflict-number = Conflit { $n }
+conflict-left = { $count ->
+    [one] 1 reste à résoudre
+   *[other] { $count } restent à résoudre
+    }
+conflict-all-picked = Tout est choisi : enregistrez pour terminer le fichier
+conflict-previous = Conflit précédent
+conflict-next = Conflit suivant
+conflict-all-yours = Tout le vôtre
+conflict-all-incoming = Tout l'entrant
+conflict-take-yours = Prendre le vôtre
+conflict-take-incoming = Prendre l'entrant
+conflict-both-yours-first = Les deux, le vôtre d'abord
+conflict-both-incoming-first = Les deux, l'entrant d'abord
+conflict-took-yours = Le vôtre
+conflict-took-incoming = L'entrant
+conflict-took-both-yours-first = Les deux, le vôtre d'abord
+conflict-took-both-incoming-first = Les deux, l'entrant d'abord
+conflict-undo = Défaire
+conflict-unresolved = Pas encore résolu : prenez un côté, ou les deux
+conflict-save = Enregistrer et marquer résolu
+conflict-save-tip = Écrire le résultat dans le fichier et le marquer résolu
+conflict-save-not-yet = Résolvez d'abord chaque conflit du fichier
+conflict-mark-resolved = Marquer résolu
+conflict-no-markers = Ce fichier n'a plus de marqueurs de conflit. Marquez-le résolu quand il est juste, ou gardez un côté entier.
+conflict-whole-file = Ce fichier ne peut pas être combiné ligne par ligne. Gardez-en un côté entier.
+conflict-has-the-file = A le fichier.
+conflict-deleted-the-file = A supprimé le fichier.
+conflict-keep-this = Garder cette version
+conflict-delete-it = Supprimer le fichier
+conflict-none-left = Plus aucun conflit
+conflict-none-left-text = Chaque fichier en conflit est résolu.

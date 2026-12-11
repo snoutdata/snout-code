@@ -69,7 +69,7 @@ The buttons at the top of this pane check out (⇧⌘O), create a branch and fet
 Right-click a branch in the pane. Where an item names the current branch, it acts on that branch.
 
 - **Check out** (a remote branch: **Check out as** a local branch) and **Create branch from here…**
-- **Merge into** the current branch, and **Rebase** the current branch **onto this**. Both run straight away. When they stop on conflicts, SnoutCode undoes them, so your branch and files are as they were, and shows Git's message with the files that clashed.
+- **Merge into** the current branch, and **Rebase** the current branch **onto this**. Both run straight away. When they stop on conflicts, the conflicted files wait for you to resolve them; see [Conflicts](#conflicts).
 - **Fast-forward to upstream** (local branches): moves the branch to its upstream when it is only behind, with no commits of its own. It works on any local branch, checked out or not, so you can bring a branch up to date without switching to it.
 - **Push** (local branches): pushes this branch, checked out or not, to its upstream. A branch with no upstream goes to a branch of its own name on `origin` and tracks it from then on.
 - **Push to…** (local branches): pick the remote and the branch name there, whether the branch should track it, and whether to **Run Git hooks** (see [When a hook stops a push](#when-a-hook-stops-a-push)).
@@ -90,9 +90,9 @@ Files lists the changed files of the working tree: name (with the file type's ic
 - **Sort** by a column: click its header; click again to reverse. An arrow marks the column and the order.
 - **Resize** a column: point at the header and drag the handle that shows between two titles.
 - **Filter** by name with the field in the header.
-- **Double-click** a file to see its changes in a window of its own, both versions whole. See [A file's changes, whole](#a-files-changes-whole).
+- **Double-click** a file to see its changes in a window of its own, both versions whole. See [A file's changes, whole](#a-files-changes-whole). A conflicted file opens in the conflict solver instead; see [Conflicts](#conflicts).
 - **Select** a file to see its diff in Changes. The selection shows in the accent colour while the table has the keyboard, and in grey once you click elsewhere. ⌘-click adds or removes a file, ⇧-click selects a range, and ⌘A selects every file shown (when no text field has the keyboard).
-- **Right-click** for **Stage**, **Unstage**, **Discard…**, **Delete…**, **Add to .gitignore**, **Open in Editor**, **Show History**, **Reveal in Finder**, **Open in External Terminal** and **Copy path**. A right-click on a file that is not selected selects it first.
+- **Right-click** for **Resolve Conflict…** and **Resolve with AI** (on a conflicted file), **Stage**, **Unstage**, **Discard…**, **Delete…**, **Add to .gitignore**, **Open in Editor**, **Show History**, **Reveal in Finder**, **Open in External Terminal** and **Copy path**. A right-click on a file that is not selected selects it first.
 - **Open in Editor** opens the file in a tab of the editor, in this window, without making its repository the project. The item is greyed out for a deleted file.
 - **Add to .gitignore** ignores the selected untracked files: by name (**src/notes.sql**, or **These 3 files**), by their folder (**db/**) when they share one, or by their extension (**All .sql files**) when they share one. The rule goes at the end of the repository's `.gitignore`, which SnoutCode makes when there is none, and the files leave the list. A tracked file stays tracked whatever `.gitignore` says, so the item is greyed out for tracked files.
 
@@ -238,7 +238,7 @@ Press ↑ or ↓ to move to the previous or next commit. Press Esc, or click **W
 
 The buttons are on the toolbar, in the **Repository** menu and in the title bar's branch menu.
 
-- **Pull** runs `git pull --prune` with your repository's settings, so branches deleted on the remote go away and the local branches that tracked them show it.
+- **Pull** runs `git pull --prune --autostash` with your repository's settings, so branches deleted on the remote go away and the local branches that tracked them show it. You can pull with uncommitted changes: Git puts them aside for the pull and brings them back after it. Where they, or your commits, clash with what came in, the pull stops with the conflicts for you to resolve; see [Conflicts](#conflicts).
 - **Fetch** runs `git fetch --all --prune`.
 - **Push** runs `git push`, and sets the upstream on the first push. The button shows how many commits there are to push.
 
@@ -252,6 +252,40 @@ They use your normal Git credentials, as in a terminal.
 Each dialog shows what Git reported. When Git stops with an error (a push the remote turns back, for example), **Something went wrong** shows Git's own words, with **Copy** to put them on the clipboard.
 
 ![A push the remote turned back](images/git-error.png)
+
+## Conflicts
+
+A pull, a merge or a rebase stops when both sides changed the same lines. The files that clash are **Conflicted** in Files, and a bar over Files says what Git is in the middle of, such as **Merging origin/main into main** or **Rebasing main onto origin/main, commit 2 of 3**, and how many files are left.
+
+![A merge stopped on conflicts](images/git-conflicts.png)
+
+The bar has:
+
+- **Resolve…** opens the conflict solver on the first conflicted file.
+- **Resolve with AI** asks your agent in the console to resolve every conflicted file: it reads both sides and the commits behind them, keeps what both meant, removes the markers and marks each file resolved. It does not commit, continue or abort; that stays with you.
+- **Commit Merge** (in a merge) or **Continue** (in a rebase, cherry-pick or revert) finishes once no file is conflicted. A rebase that stops again at a later commit shows the bar again.
+- **Skip Commit** (in a rebase or cherry-pick) leaves out the commit it stopped at.
+- **Abort** undoes it all: the branch and files go back to how they were before.
+
+When your uncommitted changes are what clashed (they were put aside for a pull or a checkout and brought back after it), nothing is in the middle: resolve the files and you are done. Your changes stay unstaged, as they were, and a copy of them stays in Git's stash.
+
+### The conflict solver
+
+The solver is a window of its own. The conflicted files are on its left; click one to show it. Each file shows in three columns: **Yours** on the left, **Result** in the middle and **Incoming** on the right, each named after what it is (your branch, the branch merged in, the commit being replayed). Yours is always your own work: in a rebase that is the commit being replayed, and for brought-back changes it is your uncommitted changes.
+
+![The conflict solver](images/git-conflict-solver.png)
+
+Each place where the two sides clash has a bar with what to take:
+
+- **Take Yours** or **Take Incoming** puts that side in the result.
+- **Both, Yours First** or **Both, Incoming First** puts both, one after the other.
+- **Undo** takes the choice back.
+
+Each time you choose, the solver goes on to the next clash still to choose. **All Yours** and **All Incoming** choose for every clash in the file at once. ↑ and ↓ in the bar, or F7 and ⇧F7, go from clash to clash, and the bar says how many are left. Once each clash is chosen, **Save and Mark Resolved** writes the result to the file and tells Git it is resolved, and the solver shows the next conflicted file. When none is left, it offers **Commit Merge** or **Continue**.
+
+To write the result yourself, **Open in Editor** opens the file in the main window, conflict markers and all. Once you have removed the markers and saved, the solver offers **Mark Resolved**. A file that cannot be combined line by line, because it is binary or one side deleted it, shows what each side has: keep one side whole, or delete the file when that side deleted it. **Resolve with AI** is in the solver's bar too.
+
+The window keeps its size for next time. Esc, or the window's close button, closes it.
 
 ### When a hook stops a push
 
@@ -310,8 +344,8 @@ In an editor, **Git ▸ Annotate with Git Blame** (or a right click in the gutte
 | ⌘⌫ | Move the selected files to the Trash, after asking |
 | F5 | Refresh |
 | ↑ ↓ | Previous or next commit, in the commit view |
-| Esc | Leave the commit view, or close a file's changes |
-| F7, ⇧F7 | Next or previous change, in a file's changes |
+| Esc | Leave the commit view, or close a file's changes or the conflict solver |
+| F7, ⇧F7 | Next or previous change, in a file's changes; next or previous clash, in the conflict solver |
 | ⌘J | Show or hide the agent's console |
 | ⌥⇧⌘B | Annotate with Git Blame, in an editor |
 

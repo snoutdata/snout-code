@@ -2536,3 +2536,82 @@ core-scope-checked = { $n ->
     }
 core-what-checked-file = o arquivo marcado
 core-what-checked = os { $n } arquivos marcados
+
+## Conflitos: a barra acima de Arquivos, e o solucionador de conflitos.
+
+agents-asked-to-resolve-conflicts = Pediu ao { $name } para resolver os conflitos
+model-resolved = { $path } resolvido
+model-skipped-the-commit = Commit pulado
+model-stopped-on-conflicts = Parou em conflitos: resolva-os e depois continue
+core-op-committed-merge = Merge confirmado
+core-op-continued-rebase = Rebase continuado
+core-op-continued-cherry-pick = Cherry-pick continuado
+core-op-continued-revert = Revert continuado
+core-op-aborted-merge = Merge cancelado
+core-op-aborted-rebase = Rebase cancelado
+core-op-aborted-cherry-pick = Cherry-pick cancelado
+core-op-aborted-revert = Revert cancelado
+git-resolve-conflict = Resolver conflito…
+conflict-merging = Fazendo merge de { $incoming } em { $head }
+conflict-merging-into = Fazendo merge em { $head }
+conflict-rebasing = Rebase de { $branch } sobre { $onto }
+conflict-rebasing-step = Rebase de { $branch } sobre { $onto }, commit { $a } de { $b }
+conflict-cherry-picking = Cherry-pick de um commit
+conflict-reverting = Revert de um commit
+conflict-your-changes-clash = Suas alterações não confirmadas conflitam com o que chegou
+conflict-files-left = { $count ->
+    [one] Um arquivo tem conflitos a resolver.
+   *[other] { $count } arquivos têm conflitos a resolver.
+    }
+conflict-all-resolved = Todos os conflitos estão resolvidos.
+conflict-resolve = Resolver…
+conflict-resolve-with-ai = Resolver com IA
+conflict-resolve-with-tip = Pedir ao { $agent } no console para resolver os conflitos
+conflict-commit-merge = Confirmar merge
+conflict-continue = Continuar
+conflict-skip-commit = Pular commit
+conflict-abort = Cancelar
+conflict-abort-tip = Desfazer: o branch e os arquivos voltam a como estavam
+conflict-solver = Solucionador de conflitos
+conflict-files = Arquivos em conflito
+conflict-result = Resultado
+conflict-incoming = Recebido
+conflict-side-yours-named = Seu: { $name }
+conflict-side-incoming-named = Recebido: { $name }
+conflict-side-your-commit = Seu: seu commit
+conflict-side-the-commit = Recebido: o commit
+conflict-side-your-changes = Seu: suas alterações não confirmadas
+conflict-n-of = Conflito { $n } de { $count }
+conflict-count = { $count } conflitos
+conflict-number = Conflito { $n }
+conflict-left = { $count ->
+    [one] Falta 1 a resolver
+   *[other] Faltam { $count } a resolver
+    }
+conflict-all-picked = Tudo escolhido: salve para terminar o arquivo
+conflict-previous = Conflito anterior
+conflict-next = Próximo conflito
+conflict-all-yours = Tudo seu
+conflict-all-incoming = Tudo recebido
+conflict-take-yours = Usar o seu
+conflict-take-incoming = Usar o recebido
+conflict-both-yours-first = Ambos, o seu primeiro
+conflict-both-incoming-first = Ambos, o recebido primeiro
+conflict-took-yours = O seu
+conflict-took-incoming = O recebido
+conflict-took-both-yours-first = Ambos, o seu primeiro
+conflict-took-both-incoming-first = Ambos, o recebido primeiro
+conflict-undo = Desfazer
+conflict-unresolved = Ainda não resolvido: escolha um lado, ou ambos
+conflict-save = Salvar e marcar resolvido
+conflict-save-tip = Gravar o resultado no arquivo e marcá-lo resolvido
+conflict-save-not-yet = Resolva antes cada conflito do arquivo
+conflict-mark-resolved = Marcar resolvido
+conflict-no-markers = Este arquivo não tem mais marcadores de conflito. Marque-o resolvido quando estiver certo, ou mantenha um lado inteiro.
+conflict-whole-file = Este arquivo não pode ser combinado linha a linha. Mantenha um lado inteiro.
+conflict-has-the-file = Tem o arquivo.
+conflict-deleted-the-file = Excluiu o arquivo.
+conflict-keep-this = Manter esta versão
+conflict-delete-it = Excluir o arquivo
+conflict-none-left = Nenhum conflito restante
+conflict-none-left-text = Cada arquivo em conflito está resolvido.

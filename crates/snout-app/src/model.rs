@@ -13,8 +13,8 @@ use snout_core::diff_layout::DiffLayout;
 use snout_core::graph::{GraphRow, journal_matches};
 use snout_core::groups::{RepoGroup, dir_name, move_to_group, save_group};
 use snout_core::{
-    Branch, BranchKind, CheckoutTarget, Commit, CommitDetails, CommitFile, FileEntry, LocalChanges, PullMode,
-    PullProblem, Repo, ResetMode, Scope, SignInProblem, Status, Tag, Tracking, on_disk,
+    Branch, BranchKind, CheckoutTarget, Combined, Commit, CommitDetails, CommitFile, FileEntry, LocalChanges,
+    Operation, PullMode, PullProblem, Repo, ResetMode, Scope, Side, SignInProblem, Status, Tag, Tracking, on_disk,
 };
 
 use crate::settings::{Settings, Store, ThemeChoice};
@@ -328,6 +328,29 @@ pub enum Action {
     UnsetUpstream(String),
     Fetch,
     Pull(PullMode),
+    /// Open the conflict solver, on this file (relative to the root) or the first conflicted.
+    ResolveConflicts(Option<String>),
+    /// Ask the console's agent to resolve the conflicts.
+    ResolveWithAgent,
+    /// Write the resolved text of a conflicted file and mark it resolved.
+    ResolveWith {
+        path: String,
+        text: String,
+    },
+    /// Resolve a conflicted file as one side has it whole.
+    ResolveSide {
+        path: String,
+        side: Side,
+    },
+    /// Mark a conflicted file resolved as it is in the working tree.
+    MarkResolved(String),
+    /// Go on with the merge, rebase, cherry-pick or revert under way: commit it, or replay
+    /// the next commit.
+    ContinueOperation,
+    /// Leave out the commit a rebase stopped at.
+    SkipCommit,
+    /// Undo the merge, rebase, cherry-pick or revert under way.
+    AbortOperation,
     ResetToUpstream,
     Push,
     OpenGithub,
@@ -441,6 +464,15 @@ pub enum ModelEvent {
         root: PathBuf,
         prompt: String,
     },
+    /// Ask the console's agent, its session in the folder, to resolve the conflicts.
+    AskAgentToResolve {
+        root: PathBuf,
+        prompt: String,
+    },
+    /// Open the conflict solver on this file, or the first conflicted one.
+    ResolveConflicts(Option<String>),
+    /// A pull, merge or rebase stopped on conflicts: the Git view comes forward.
+    Conflicts,
     /// Another project is to open in place of the one open: the workspace settles the
     /// open tabs first, then calls [`Model::switch_project`].
     Switch(PathBuf),
@@ -489,13 +521,19 @@ impl CommitView {
 
 enum Outcome {
     Done(String),
+    /// A pull that may have stopped on conflicts.
+    Combined(Combined),
     Cloned(Repo, String),
-    Found { root: PathBuf, repos: Vec<PathBuf> },
+    Found {
+        root: PathBuf,
+        repos: Vec<PathBuf>,
+    },
 }
 
 /// What the Git Panel shows of a repository, read off the UI thread.
 struct Snapshot {
     status: Result<Status, String>,
+    operation: Option<Operation>,
     branches: Vec<Branch>,
     tags: Vec<Tag>,
     log: Vec<Commit>,
@@ -508,15 +546,16 @@ impl Snapshot {
     fn read(repo: &Repo) -> Self {
         let status = repo.status().map_err(|e| e.to_string());
         if status.is_err() {
-            let (branches, tags, log, dirs, errors) = Default::default();
-            return Self { status, branches, tags, log, dirs, errors };
+            let (operation, branches, tags, log, dirs, errors) = Default::default();
+            return Self { status, operation, branches, tags, log, dirs, errors };
         }
         let mut errors = Vec::new();
+        let operation = repo.operation().map_err(|e| errors.push(e.to_string())).unwrap_or_default();
         let branches = repo.branches().map_err(|e| errors.push(e.to_string())).unwrap_or_default();
         let tags = repo.tags().map_err(|e| errors.push(e.to_string())).unwrap_or_default();
         let log = repo.log(LOG_LIMIT).map_err(|e| errors.push(e.to_string())).unwrap_or_default();
         let dirs = repo.directories().map_err(|e| errors.push(e.to_string())).unwrap_or_default();
-        Self { status, branches, tags, log, dirs, errors }
+        Self { status, operation, branches, tags, log, dirs, errors }
     }
 }
 
@@ -569,6 +608,9 @@ type Change = Box<dyn FnOnce(&Repo) -> snout_core::Result<()> + Send>;
 /// A change to the open repository whose Git output is worth keeping.
 type Said = Box<dyn FnOnce(&Repo) -> snout_core::Result<String> + Send>;
 
+/// A change to the open repository that may stop on conflicts.
+type Stops = Box<dyn FnOnce(&Repo) -> snout_core::Result<Combined> + Send>;
+
 /// Work on the open repository, off the UI thread; jobs run one at a time, in order.
 struct GitJob {
     repo: Repo,
@@ -583,6 +625,7 @@ struct GitJob {
 struct GitSide {
     repo: Option<Repo>,
     status: Status,
+    operation: Option<Operation>,
     branches: Vec<Branch>,
     tags: Vec<Tag>,
     log: Vec<Commit>,
@@ -609,6 +652,7 @@ impl GitSide {
         use std::mem::swap;
         swap(&mut self.repo, &mut m.repo);
         swap(&mut self.status, &mut m.status);
+        swap(&mut self.operation, &mut m.operation);
         swap(&mut self.branches, &mut m.branches);
         swap(&mut self.tags, &mut m.tags);
         swap(&mut self.log, &mut m.log);
@@ -666,6 +710,8 @@ pub struct Model {
     /// The project that is open has no repository: the Git view says why, and offers one.
     pub no_git: Option<NoGit>,
     pub status: Status,
+    /// What Git is in the middle of in the repository, stopped on conflicts.
+    pub operation: Option<Operation>,
     pub branches: Vec<Branch>,
     pub tags: Vec<Tag>,
     pub log: Vec<Commit>,
@@ -833,6 +879,7 @@ impl Model {
             pending_wsl: None,
             no_git: None,
             status: Status::default(),
+            operation: None,
             branches: Vec::new(),
             tags: Vec::new(),
             log: Vec::new(),
@@ -1705,6 +1752,7 @@ impl Model {
         let Some(repo) = self.repo.clone() else {
             self.diff_key = None;
             self.status = Status::default();
+            self.operation = None;
             self.branches.clear();
             self.tags.clear();
             self.log.clear();
@@ -1739,6 +1787,7 @@ impl Model {
                 let present: BTreeSet<&String> = status.files.iter().map(|f| &f.path).collect();
                 self.selected.retain(|p| present.contains(p));
                 self.status = status;
+                self.operation = snap.operation;
             }
             Err(e) => {
                 self.log_output(e, true);
@@ -2142,6 +2191,7 @@ impl Model {
                 self.log_output(text, false);
                 self.message = t!("model-finished", label = label.to_string());
             }
+            Ok(Outcome::Combined(c)) => self.combined(label.to_owned(), c, cx),
             Ok(Outcome::Cloned(repo, text)) => {
                 self.log_output(text, false);
                 let root = repo.root().to_owned();
@@ -2177,6 +2227,17 @@ impl Model {
         }
         self.refresh(cx);
         cx.notify();
+    }
+
+    /// A pull, merge, rebase or continue ran: done, or stopped on conflicts left to resolve.
+    fn combined(&mut self, label: String, c: Combined, cx: &mut Context<Self>) {
+        self.log_output(c.output, false);
+        if c.conflicts {
+            self.message = ts!("model-stopped-on-conflicts").to_owned();
+            cx.emit(ModelEvent::Conflicts);
+        } else {
+            self.done(label);
+        }
     }
 
     fn add_found(&mut self, root: &Path, repos: Vec<PathBuf>, cx: &mut Context<Self>) {
@@ -2410,6 +2471,17 @@ impl Model {
                 let r = op(repo).map_err(|e| e.to_string());
                 Box::new(move |m, cx| match r {
                     Ok(()) => m.done(label),
+                    Err(e) => m.fail(e, cx),
+                })
+            });
+            m.refresh(cx);
+        };
+        // A change that may stop on conflicts, its Git output to the log.
+        let combined = |m: &mut Self, label: String, op: Stops, cx: &mut Context<Self>| {
+            m.queue(cx, move |repo| {
+                let r = op(repo).map_err(|e| e.to_string());
+                Box::new(move |m, cx| match r {
+                    Ok(c) => m.combined(label, c, cx),
                     Err(e) => m.fail(e, cx),
                 })
             });
@@ -2713,12 +2785,12 @@ impl Model {
             Action::Merge(rev) => {
                 let head = self.status.branch.head.clone().unwrap_or_else(|| "HEAD".into());
                 let label = t!("model-merged-into", rev = rev.to_string(), head = head.to_string());
-                said(self, label, Box::new(move |r| r.merge(&rev)), cx);
+                combined(self, label, Box::new(move |r| r.merge(&rev)), cx);
             }
             Action::Rebase(rev) => {
                 let head = self.status.branch.head.clone().unwrap_or_else(|| "HEAD".into());
                 let label = t!("model-rebased-onto", head = head.to_string(), rev = rev.to_string());
-                said(self, label, Box::new(move |r| r.rebase(&rev)), cx);
+                combined(self, label, Box::new(move |r| r.rebase(&rev)), cx);
             }
             Action::FastForward(name) => {
                 let label = t!("model-fast-forwarded", name = name.to_string());
@@ -2761,7 +2833,40 @@ impl Model {
                     PullMode::Merge => ts!("model-pull-merge"),
                     PullMode::Rebase => ts!("model-pull-rebase"),
                 };
-                self.spawn(label, cx, move || repo.pull_with(mode).map(Outcome::Done));
+                self.spawn(label, cx, move || repo.pull_with(mode).map(Outcome::Combined));
+            }
+            Action::ResolveConflicts(path) => cx.emit(ModelEvent::ResolveConflicts(path)),
+            Action::ResolveWithAgent => {
+                if let Some(repo) = &repo {
+                    let files: Vec<String> =
+                        self.status.files.iter().filter(|f| f.conflicted).map(|f| f.path.clone()).collect();
+                    let prompt = resolve_prompt(repo.root(), self.operation.as_ref(), &files);
+                    let root = self.project_root().unwrap_or_else(|| repo.root().to_owned());
+                    cx.emit(ModelEvent::AskAgentToResolve { root, prompt });
+                }
+            }
+            Action::ResolveWith { path, text } => {
+                let label = t!("model-resolved", path = path.clone());
+                local(self, label, Box::new(move |r| r.resolve_with(&path, &text)), cx);
+            }
+            Action::ResolveSide { path, side } => {
+                let label = t!("model-resolved", path = path.clone());
+                local(self, label, Box::new(move |r| r.resolve_side(&path, side)), cx);
+            }
+            Action::MarkResolved(path) => {
+                let label = t!("model-resolved", path = path.clone());
+                local(self, label, Box::new(move |r| r.mark_resolved(&path)), cx);
+            }
+            Action::ContinueOperation => {
+                let label = crate::core_text::operation_done(self.operation.as_ref());
+                combined(self, label, Box::new(|r| r.continue_operation()), cx);
+            }
+            Action::SkipCommit => {
+                combined(self, ts!("model-skipped-the-commit").to_owned(), Box::new(|r| r.skip_commit()), cx);
+            }
+            Action::AbortOperation => {
+                let label = crate::core_text::operation_aborted(self.operation.as_ref());
+                said(self, label, Box::new(|r| r.abort_operation()), cx);
             }
             Action::ResetToUpstream => {
                 let upstream = self.status.branch.upstream.clone().unwrap_or_default();
@@ -2863,4 +2968,41 @@ impl Model {
     pub fn dir_name(path: &Path) -> String {
         dir_name(path)
     }
+}
+
+/// The prompt that asks the console's agent to resolve the conflicts in the repository at
+/// `root`: what Git is in the middle of, the files, and what to leave to the user. One line.
+pub fn resolve_prompt(root: &Path, op: Option<&Operation>, files: &[String]) -> String {
+    let doing = match op {
+        Some(Operation::Merge { incoming: Some(name) }) => format!("a merge of {name}"),
+        Some(Operation::Merge { incoming: None }) => "a merge".to_owned(),
+        Some(Operation::Rebase { onto: Some(onto), .. }) => format!("a rebase onto {onto}"),
+        Some(Operation::Rebase { .. }) => "a rebase".to_owned(),
+        Some(Operation::CherryPick) => "a cherry-pick".to_owned(),
+        Some(Operation::Revert) => "a revert".to_owned(),
+        None => {
+            "putting my uncommitted changes back after a pull or checkout (they are also kept in the stash)".to_owned()
+        }
+    };
+    let files = if files.is_empty() { "the conflicted files".to_owned() } else { files.join(", ") };
+    // Which of Git's sides is mine: the agent reads `ours` and `theirs` in the markers.
+    let mine = match op {
+        Some(Operation::Rebase { .. }) => {
+            " In this rebase, mine is the commit being replayed: Git's \"theirs\" side; \"ours\" is what it is rebased onto."
+        }
+        None => " Mine are the stashed changes: the \"Stashed changes\" side; \"Updated upstream\" is what came in.",
+        Some(_) => " Mine is the checked-out branch: Git's \"ours\" side.",
+    };
+    let after = match op {
+        Some(_) => "Do not commit, continue, skip or abort: I will do that in SnoutCode.",
+        None => "Then run `git reset -q -- <file>` for each, so my changes stay unstaged. Do not drop the stash.",
+    };
+    format!(
+        "Git stopped with conflicts in {} during {doing}: {files}.{mine} Resolve each conflict: read both sides \
+         (`git diff`, `git log --merge`, and the commits that changed those lines) and combine them so both \
+         intents are kept; when they cannot both be, keep mine and tell me what you left out. Remove every conflict \
+         marker, check that the file still builds or parses where you can, then `git add` it. {after} Finish \
+         with a short list of what you decided in each file.",
+        root.display()
+    )
 }

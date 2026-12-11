@@ -1270,6 +1270,12 @@ impl Workspace {
                 let note = |name: &str| t!("agents-asked-to-fix-the-sign-in", name = name.to_string());
                 crate::claude_ide::bridge::ask_agent(self, root, prompt, note, window, cx)
             }
+            ModelEvent::AskAgentToResolve { root, prompt } => {
+                let note = |name: &str| t!("agents-asked-to-resolve-conflicts", name = name.to_string());
+                crate::claude_ide::bridge::ask_agent(self, root, prompt, note, window, cx)
+            }
+            // The conflicts show in the Git view; its solver opens a window of its own.
+            ModelEvent::Conflicts | ModelEvent::ResolveConflicts(_) => self.show_activity(Activity::Git, window, cx),
             ModelEvent::Quit(choice) => self.on_quit_choice(*choice, window, cx),
             ModelEvent::PickRemoteFolder(then) => self.pick_remote(remote_ui::Purpose::Then(then.0), window, cx),
             ModelEvent::CollapsePanels => {

@@ -58,6 +58,8 @@ SPEC = {
     "git-diff-window": ("git-diff-window-light", None),
     "git-discard": ("git-discard-light", None),
     "git-error": ("git-error-light", None),
+    "git-conflicts": ("git-conflicts-light", None),
+    "git-conflict-solver": ("git-conflict-solver-light", None),
     "git-clean": ("git-clean-light", None),
     "blame-column": ("blame-column-light", None),
     "blame-column-dark": ("blame-column-dark", None),

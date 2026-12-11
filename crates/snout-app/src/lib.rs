@@ -77,6 +77,8 @@ mod code_tests;
 #[cfg(test)]
 mod commit_tab_tests;
 #[cfg(test)]
+mod conflict_tests;
+#[cfg(test)]
 mod fix_tests;
 #[cfg(test)]
 mod java_tools_tests;

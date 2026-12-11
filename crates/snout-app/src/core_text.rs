@@ -1,7 +1,7 @@
 //! What `snout-core` says, in the language in use. That crate has no interface and keeps its
 //! words in English; those the window shows are said again here.
 
-use snout_core::{Change, DiffBase, FileEntry, Scope};
+use snout_core::{Change, DiffBase, FileEntry, Operation, Scope};
 
 /// The two versions a diff compares, as its menu names them.
 pub fn diff_base(base: DiffBase) -> &'static str {
@@ -170,4 +170,72 @@ pub fn update_task(status: &snout_update::status::UpdateStatus) -> Option<(Strin
         _ => t!("core-update-downloading"),
     };
     Some((stage, percent))
+}
+
+/// What finishing `op` did, for the status line.
+pub fn operation_done(op: Option<&Operation>) -> String {
+    match op {
+        Some(Operation::Merge { .. }) => ts!("core-op-committed-merge"),
+        Some(Operation::Rebase { .. }) => ts!("core-op-continued-rebase"),
+        Some(Operation::CherryPick) => ts!("core-op-continued-cherry-pick"),
+        Some(Operation::Revert) | None => ts!("core-op-continued-revert"),
+    }
+    .to_owned()
+}
+
+/// What aborting `op` did, for the status line.
+pub fn operation_aborted(op: Option<&Operation>) -> String {
+    match op {
+        Some(Operation::Merge { .. }) => ts!("core-op-aborted-merge"),
+        Some(Operation::Rebase { .. }) => ts!("core-op-aborted-rebase"),
+        Some(Operation::CherryPick) => ts!("core-op-aborted-cherry-pick"),
+        Some(Operation::Revert) | None => ts!("core-op-aborted-revert"),
+    }
+    .to_owned()
+}
+
+/// What Git is in the middle of, as the conflict bar names it; `head` is the branch.
+pub fn operation_title(op: Option<&Operation>, head: &str) -> String {
+    let name = |n: &Option<String>| n.clone().unwrap_or_else(|| "HEAD".into());
+    match op {
+        Some(Operation::Merge { incoming: Some(incoming) }) => {
+            t!("conflict-merging", incoming = incoming.clone(), head = head.to_owned())
+        }
+        Some(Operation::Merge { incoming: None }) => t!("conflict-merging-into", head = head.to_owned()),
+        Some(Operation::Rebase { branch, onto, step: Some((a, b)) }) => {
+            t!("conflict-rebasing-step", branch = name(branch), onto = name(onto), a = a.to_string(), b = b.to_string())
+        }
+        Some(Operation::Rebase { branch, onto, step: None }) => {
+            t!("conflict-rebasing", branch = name(branch), onto = name(onto))
+        }
+        Some(Operation::CherryPick) => ts!("conflict-cherry-picking").to_owned(),
+        Some(Operation::Revert) => ts!("conflict-reverting").to_owned(),
+        None => ts!("conflict-your-changes-clash").to_owned(),
+    }
+}
+
+/// The two sides of a conflict while `op` is under way, yours first: whose they are.
+pub fn conflict_sides(op: Option<&Operation>, head: &str) -> (String, String) {
+    match op {
+        Some(Operation::Merge { incoming }) => (
+            t!("conflict-side-yours-named", name = head.to_owned()),
+            match incoming {
+                Some(n) => t!("conflict-side-incoming-named", name = n.clone()),
+                None => ts!("conflict-incoming").to_owned(),
+            },
+        ),
+        Some(Operation::Rebase { onto, .. }) => (
+            ts!("conflict-side-your-commit").to_owned(),
+            match onto {
+                Some(n) => t!("conflict-side-incoming-named", name = n.clone()),
+                None => ts!("conflict-incoming").to_owned(),
+            },
+        ),
+        Some(Operation::CherryPick | Operation::Revert) => {
+            (t!("conflict-side-yours-named", name = head.to_owned()), ts!("conflict-side-the-commit").to_owned())
+        }
+        None => {
+            (ts!("conflict-side-your-changes").to_owned(), t!("conflict-side-incoming-named", name = head.to_owned()))
+        }
+    }
 }

@@ -155,6 +155,9 @@ fn mac_defaults() -> Vec<Binding> {
         ("escape", Box::new(s::SearchClose), Some("GitDiffWindow")),
         ("f7", Box::new(crate::git_view::NextChange), Some("GitDiffWindow")),
         ("shift-f7", Box::new(crate::git_view::PreviousChange), Some("GitDiffWindow")),
+        ("escape", Box::new(s::SearchClose), Some("GitConflictWindow")),
+        ("f7", Box::new(crate::git_view::NextChange), Some("GitConflictWindow")),
+        ("shift-f7", Box::new(crate::git_view::PreviousChange), Some("GitConflictWindow")),
         ("escape", Box::new(s::SearchClose), Some("NewProject")),
         ("cmd-shift-f", Box::new(FindInFiles), None),
         // GPUI Kit's editor takes ⇧⌘F for replace; here it stays find in files, and

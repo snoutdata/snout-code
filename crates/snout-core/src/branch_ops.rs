@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Combined;
 use crate::error::{Error, Result};
 use crate::repo::Repo;
 
@@ -28,35 +29,17 @@ impl ResetMode {
 }
 
 impl Repo {
-    /// Merge `rev` into the current branch. On conflicts the merge is undone, so the
-    /// working tree is as it was, and the error says which files clashed.
-    pub fn merge(&self, rev: &str) -> Result<String> {
+    /// Merge `rev` into the current branch. Where it clashes, the merge stops with the
+    /// conflicts in the working tree to resolve: [`Combined::conflicts`].
+    pub fn merge(&self, rev: &str) -> Result<Combined> {
         let rev = self.verified(rev)?;
-        match self.git(&["merge", "--no-edit", &rev]) {
-            Ok(out) => Ok(out.text()),
-            Err(e) => {
-                if self.git_raw(&["rev-parse", "-q", "--verify", "MERGE_HEAD"])?.success {
-                    let _ = self.git(&["merge", "--abort"]);
-                    return Err(Error::Invalid(format!("{e}\n\nThe merge stopped on conflicts and was undone.")));
-                }
-                Err(e)
-            }
-        }
+        self.stopped_or_done(&["merge", "--no-edit", &rev])
     }
 
-    /// Rebase the current branch onto `rev`. On conflicts the rebase is undone.
-    pub fn rebase(&self, rev: &str) -> Result<String> {
+    /// Rebase the current branch onto `rev`, stopping where a commit clashes.
+    pub fn rebase(&self, rev: &str) -> Result<Combined> {
         let rev = self.verified(rev)?;
-        match self.git(&["rebase", &rev]) {
-            Ok(out) => Ok(out.text()),
-            Err(e) => {
-                if self.git_raw(&["rev-parse", "-q", "--verify", "REBASE_HEAD"])?.success {
-                    let _ = self.git(&["rebase", "--abort"]);
-                    return Err(Error::Invalid(format!("{e}\n\nThe rebase stopped on conflicts and was undone.")));
-                }
-                Err(e)
-            }
-        }
+        self.stopped_or_done(&["rebase", &rev])
     }
 
     /// Move local branch `name` forward to its upstream, only when no commit of its own is
@@ -230,7 +213,7 @@ mod tests {
     }
 
     #[test]
-    fn merge_and_rebase_undo_themselves_on_conflicts() {
+    fn merge_and_rebase_stop_on_conflicts_until_aborted() {
         let dir = scratch("merge");
         let repo = Repo::init(&snout_host::local(), &dir).unwrap();
         configure(&dir);
@@ -244,19 +227,21 @@ mod tests {
         // Rebase main onto side: side's file arrives, main's commit is replayed.
         repo.rebase("side").unwrap();
         assert!(dir.join("s.txt").exists() && dir.join("m.txt").exists());
-        // Merging side again changes nothing; a clash undoes itself.
+        // Merging side again changes nothing; a clash stops, for it to be resolved or aborted.
         repo.merge("side").unwrap();
         repo.create_branch("clash", Some("side"), true).unwrap();
         commit(&repo, "f.txt", "clash\n");
         run(&dir, &["checkout", "-q", "main"]).unwrap();
         commit(&repo, "f.txt", "main\n");
         let before = head(&repo);
-        let e = repo.merge("clash").unwrap_err().to_string();
-        assert!(e.contains("undone"), "{e}");
+        assert!(repo.merge("clash").unwrap().conflicts);
+        assert!(matches!(repo.operation().unwrap(), Some(crate::Operation::Merge { .. })));
+        repo.abort_operation().unwrap();
         assert_eq!(head(&repo), before);
         assert_eq!(fs::read_to_string(dir.join("f.txt")).unwrap(), "main\n");
-        let e = repo.rebase("clash").unwrap_err().to_string();
-        assert!(e.contains("undone"), "{e}");
+        assert!(repo.rebase("clash").unwrap().conflicts);
+        assert!(matches!(repo.operation().unwrap(), Some(crate::Operation::Rebase { .. })));
+        repo.abort_operation().unwrap();
         assert_eq!(head(&repo), before);
         assert!(repo.merge("--help").is_err() && repo.merge("no-such").is_err());
 

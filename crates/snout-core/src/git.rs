@@ -77,6 +77,13 @@ pub(crate) fn run_unattended(host: &dyn Host, dir: &Path, args: &[&str]) -> Resu
     if out.success { Ok(out) } else { Err(Error::Git { args: args.join(" "), message: out.text() }) }
 }
 
+/// Run git with no editor to wait for: a commit message Git would ask for is taken as it
+/// stands (`git rebase --continue`, `git cherry-pick --continue`). Whatever the exit status.
+pub(crate) fn run_no_editor(host: &dyn Host, dir: &Path, args: &[&str]) -> Result<Output> {
+    let cmd = command(dir, args).env("GIT_EDITOR", "true").env("GIT_SEQUENCE_EDITOR", "true");
+    Ok(output(host.run(&cmd, None)?))
+}
+
 /// Run git and turn a non-zero exit status into [`Error::Git`].
 pub(crate) fn run(host: &dyn Host, dir: &Path, args: &[&str]) -> Result<Output> {
     run_with_stdin(host, dir, args, None)

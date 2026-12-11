@@ -716,6 +716,34 @@ fn git(projects: &Path, theme: ThemeChoice, mode: &str) {
         });
         w.pump(2, &mut |_| false);
         w.snap("git-error-light");
+        // A merge that stopped on conflicts: the bar over Files, then the conflict solver with
+        // its first clash taken both ways.
+        drop(w);
+        let shop = copy(projects, "git", "shop");
+        clashing_branch(&shop);
+        let mut w = Win::new(settings(theme, vec![shop.clone()], Some(shop.clone())), false);
+        w.activity(Activity::Git);
+        w.act(Action::Refresh);
+        w.pump(2, &mut |_| false);
+        w.act(Action::Merge("bulk-pricing".into()));
+        w.pump(3, &mut |_| false);
+        w.snap("git-conflicts-light");
+        w.act(Action::ResolveConflicts(Some("src/main/java/com/example/shop/service/PriceCalculator.java".into())));
+        let git = w.cx.update(|cx| w.ws.read(cx).git.clone());
+        let g2 = git.clone();
+        let ok = w.pump(10, &mut |cx| g2.read(cx).conflict_window.as_ref().is_some_and(|c| c.file.is_some()));
+        println!("docs: conflict solver {ok}");
+        w.cx.update(|cx| {
+            git.update(cx, |g, cx| g.pick(0, Some(snout_core::Pick::IncomingThenYours), cx));
+        });
+        w.pump(2, &mut |_| false);
+        let handle =
+            w.cx.update(|cx| git.read(cx).conflict_window.as_ref().and_then(|c| c.handle)).expect("its window");
+        let image = w.cx.capture_screenshot(handle).expect("offscreen rendering must be available");
+        image.save(out_dir().join("git-conflict-solver-light.png")).unwrap();
+        println!("docs shot git-conflict-solver-light: ok");
+        w.cx.update(|cx| git.update(cx, |g, cx| g.close_conflict_window(cx)));
+        w.pump(1, &mut |_| false);
         // A project with nothing to commit.
         drop(w);
         let greeter = home().join("projects/greeter");
@@ -725,6 +753,37 @@ fn git(projects: &Path, theme: ThemeChoice, mode: &str) {
         w.pump(3, &mut |_| false);
         w.snap("git-clean-light");
     }
+}
+
+/// In the shop at `dir`, its work in progress put aside: a branch `bulk-pricing` that makes
+/// the bulk discount configurable and documents it, and on `main` a larger discount and a
+/// note on shipping, on the same lines.
+fn clashing_branch(dir: &Path) {
+    let price = dir.join("src/main/java/com/example/shop/service/PriceCalculator.java");
+    let commit = |message: &str| {
+        sh(dir, &["git", "-c", "user.name=Sam", "-c", "user.email=sam@example.com", "commit", "-qam", message]);
+    };
+    sh(dir, &["git", "stash", "-q", "-u"]);
+    let v1 = std::fs::read_to_string(&price).unwrap();
+    let readme = std::fs::read_to_string(dir.join("README.md")).unwrap();
+    sh(dir, &["git", "switch", "-q", "-c", "bulk-pricing"]);
+    std::fs::write(&price, price_v2(&v1)).unwrap();
+    std::fs::write(
+        dir.join("README.md"),
+        format!("{readme}\n## Pricing\n\nThe bulk discount is set by `shop.bulk.items` and `shop.bulk.discount`.\n"),
+    )
+    .unwrap();
+    commit("Make the bulk discount configurable");
+    sh(dir, &["git", "switch", "-q", "main"]);
+    let main = v1.replace(
+        PRICE_EDIT_FROM,
+        "        if (items >= 3) {\n            // Fifteen percent off from three items, since the spring sale.\n            return total.multiply(new BigDecimal(\"0.15\")).setScale(2, RoundingMode.HALF_UP);",
+    );
+    assert_ne!(main, v1, "main's edit applies");
+    std::fs::write(&price, main).unwrap();
+    std::fs::write(dir.join("README.md"), format!("{readme}\n## Shipping\n\nOrders of 50.00 or more ship free.\n"))
+        .unwrap();
+    commit("Fifteen percent off from three items");
 }
 
 const PRICE_EDIT_FROM: &str = "        if (items >= 3) {\n            return total.multiply(new BigDecimal(\"0.10\")).setScale(2, RoundingMode.HALF_UP);";

@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Repo, Result};
+use crate::{Combined, Error, Repo, Result};
 
 /// How `pull` combines remote commits with local ones.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,19 +43,22 @@ impl PullProblem {
 }
 
 impl Repo {
-    pub fn pull(&self) -> Result<String> {
+    pub fn pull(&self) -> Result<Combined> {
         self.pull_with(PullMode::Default)
     }
 
     /// Pull the current branch. The fetch prunes, so a branch deleted on the remote stops
     /// being listed and the local branches that tracked it show their upstream as gone.
-    pub fn pull_with(&self, mode: PullMode) -> Result<String> {
+    /// Uncommitted changes are stashed for the pull and put back after it (`--autostash`).
+    /// Where they, or the commits on both sides, clash, the pull stops with the conflicts
+    /// in the working tree to resolve: [`Combined::conflicts`].
+    pub fn pull_with(&self, mode: PullMode) -> Result<Combined> {
         let args: &[&str] = match mode {
-            PullMode::Default => &["pull", "--prune"],
-            PullMode::Merge => &["pull", "--prune", "--no-rebase"],
-            PullMode::Rebase => &["pull", "--prune", "--rebase"],
+            PullMode::Default => &["pull", "--prune", "--autostash"],
+            PullMode::Merge => &["pull", "--prune", "--autostash", "--no-rebase"],
+            PullMode::Rebase => &["pull", "--prune", "--autostash", "--rebase"],
         };
-        Ok(self.git(args)?.text())
+        self.stopped_or_done(args)
     }
 
     /// Make the current branch match its upstream exactly (`reset --hard @{upstream}`),

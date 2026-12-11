@@ -155,7 +155,7 @@ These have no key out of the box; the command palette and **View ▸ Tool Window
 | Esc | Leave the commit view | Outside text fields |
 | ↑ ↓ | Previous or next commit, while the Journal shows | Outside text fields |
 | Double-click | A file's changes, both versions whole | In Files |
-| F7, ⇧F7 | Next or previous change | In a file's changes |
+| F7, ⇧F7 | Next or previous change, or clash | In a file's changes, or the conflict solver |
 | Esc | Close a file's changes | In a file's changes |
 | Esc | Close the popup | In the branch popup |
 | ⌥⇧⌘B | Annotate with Git Blame (again: Close Annotations) | In an editor |
