@@ -2055,12 +2055,12 @@ fn a_file_with_unsaved_changes_and_no_project_is_asked_about_before_a_folder_ope
     cx.update(|_, cx| ws.read(cx).editors(cx)[0].update(cx, |e, _| e.dirty = true));
     cx.update(|_, cx| model.update(cx, |m, cx| m.open_in_window(&project, cx)));
     let start = std::time::Instant::now();
-    while !cx.has_pending_prompt() {
+    while cx.debug_bounds("save-cancel").is_none() {
         assert!(start.elapsed() < std::time::Duration::from_secs(30), "it asks first");
         cx.run_until_parked();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    cx.simulate_prompt_answer("Cancel");
+    crate::quit_tests::click(cx, "save-cancel");
     cx.run_until_parked();
     cx.update(|_, cx| {
         assert_eq!(model.read(cx).project_root(), None, "Cancel stays");

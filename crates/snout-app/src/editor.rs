@@ -15,7 +15,7 @@ use std::time::{Duration, Instant, SystemTime};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Global, InteractiveElement as _, IntoElement,
-    ParentElement as _, PromptLevel, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
     Task, Window, actions, div, px,
 };
 use gpui::{Bounds, Hsla, Pixels, canvas, point, size};
@@ -26,6 +26,7 @@ use gpui_component::input::{
 };
 use snout_core::gutter::{LineChange, LineChangeKind};
 
+use crate::dialogs::SaveAnswer;
 use crate::editing::{self, Edit};
 use crate::lang::providers::DocLink;
 
@@ -2081,18 +2082,12 @@ pub fn confirm_close(
     };
     let Some(editor) = editor.filter(|e| e.read(cx).dirty) else { return then(window, cx) };
     let name = editor.read(cx).tab_name();
-    let answer = window.prompt(
-        PromptLevel::Warning,
-        &t!("editor-do-you-want-to-save-the-changes-you", name = name.to_string()),
-        Some(ts!("workspace-your-changes-are-lost-if-you-dont-save")),
-        &[ts!("cmd-save"), ts!("workspace-dont-save"), ts!("settings-cancel")],
-        cx,
-    );
+    let answer = crate::dialogs::ask_to_save(vec![name.to_string()], window, cx);
     window
         .spawn(cx, async move |cx| {
             let Ok(answer) = answer.await else { return };
             let _ = cx.update(|window, cx| match answer {
-                0 => {
+                SaveAnswer::Save => {
                     let saved = editor.update(cx, |e, cx| e.save(cx));
                     window
                         .spawn(cx, async move |cx| {
@@ -2102,8 +2097,7 @@ pub fn confirm_close(
                         })
                         .detach();
                 }
-                1 => then(window, cx),
-                _ => {}
+                SaveAnswer::DontSave => then(window, cx),
             });
         })
         .detach();

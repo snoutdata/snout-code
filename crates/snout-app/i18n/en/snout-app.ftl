@@ -1992,7 +1992,6 @@ editor-reload-from-disk = Reload from disk
 editor-keep-my-changes = Keep my changes
 editor-run = Run '{ $name }'
 editor-debug = Debug '{ $name }'
-editor-do-you-want-to-save-the-changes-you = Do you want to save the changes you made to { $name }?
 editor-a-librarys-class-file-has-no-git-history = A library's class file has no Git history.
 editor-not-a-git-project-no-git-repository-holds = Not a Git project: no Git repository holds this file.
 editor-not-committed-yet = Not committed yet

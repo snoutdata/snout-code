@@ -2005,7 +2005,6 @@ editor-reload-from-disk = Recargar desde el disco
 editor-keep-my-changes = Conservar mis cambios
 editor-run = Ejecutar '{ $name }'
 editor-debug = Depurar '{ $name }'
-editor-do-you-want-to-save-the-changes-you = ¿Quieres guardar los cambios hechos en { $name }?
 editor-a-librarys-class-file-has-no-git-history = El archivo de clase de una biblioteca no tiene historial de Git.
 editor-not-a-git-project-no-git-repository-holds = No es un proyecto Git: ningún repositorio Git contiene este archivo.
 editor-not-committed-yet = Aún sin commit
