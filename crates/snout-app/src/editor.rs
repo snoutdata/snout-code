@@ -395,6 +395,8 @@ pub struct EditorPanel {
     /// The card of an agent's mark under the pointer, and whether the pointer is on it.
     pub agent_card: Option<claude::AgentCard>,
     card_hovered: bool,
+    /// The agent card's pending hide, so the pointer can cross the gap to the card.
+    _agent_card_hide: Option<Task<()>>,
     /// Annotate with Git Blame (and with Agents): the column of who changed each line, the
     /// author hints and the caret line's blame.
     pub blame: blame::BlameView,
@@ -638,6 +640,7 @@ impl EditorPanel {
             agent_painted: Default::default(),
             agent_card: None,
             card_hovered: false,
+            _agent_card_hide: None,
             blame: Default::default(),
             nav: Default::default(),
             claude_agent: None,

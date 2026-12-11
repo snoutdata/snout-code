@@ -112,6 +112,14 @@ impl ClaudeChanges {
         self.diffs.insert(path, task);
     }
 
+    /// `path` changed on disk outside the agents (a Git restore, the user's save): its listed
+    /// change follows it, and goes once the file is back as it was.
+    pub fn outside_edit(&mut self, path: &Path, now: Option<Arc<String>>, cx: &mut Context<Self>) {
+        if !self.diffs.contains_key(path) && self.set.outside_edit(path, now) {
+            self.rediff(path, cx);
+        }
+    }
+
     /// Work out the diff of `path` again (after a hunk was accepted or reverted here).
     pub fn rediff(&mut self, path: &Path, cx: &mut Context<Self>) {
         let Some(f) = self.set.file(path) else { return };
@@ -189,14 +197,18 @@ impl ChangesPanel {
         Self { changes, indicator, ws, focus: cx.focus_handle() }
     }
 
-    /// Do `f` to the workspace, from a click here.
+    /// Do `f` to the workspace, from a click here. Deferred: the bridge reads this panel,
+    /// which is still being updated while the click runs.
     fn act(
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>),
+        f: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
     ) {
-        let _ = self.ws.update(cx, |ws, cx| f(ws, window, cx));
+        let ws = self.ws.clone();
+        window.defer(cx, move |window, cx| {
+            let _ = ws.update(cx, |ws, cx| f(ws, window, cx));
+        });
     }
 
     fn toggle(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -643,9 +655,8 @@ impl Render for ChangesPanel {
                     let id = ix * 10_000 + hx;
                     let preview = now
                         .as_deref()
-                        .map(|t| {
-                            t[h.new.clone()].lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_owned()
-                        })
+                        .and_then(|t| t.get(h.new.clone()))
+                        .map(|t| t.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_owned())
                         .filter(|l| !l.is_empty())
                         .unwrap_or_else(|| t!("agents-lines-removed", count = (h.old_lines.len()).to_string()));
                     let lines = if h.new_lines.len() <= 1 {
