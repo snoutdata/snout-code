@@ -1525,6 +1525,10 @@ sleep 30
                             push: snout_app::model::PushJob::Current,
                             details: "`git push` failed: pre-push: these commits name an address this repository never takes, so the push stopped:\n3f9c2a1\tdemo@example.com\tdemo@example.com\nerror: failed to push some refs to 'github.com:demo/demo.git'".into(),
                         },
+                        "hook-missing" => Dialog::HookStopped {
+                            push: snout_app::model::PushJob::Current,
+                            details: "`git push` failed: .husky/pre-push: line 4: node: command not found\nerror: failed to push some refs to 'github.com:demo/demo.git'".into(),
+                        },
                         "info" => Dialog::Info {
                             title: "No repositories found".into(),
                             text: "Nothing under /Users/demo/Downloads is a Git repository.".into(),
@@ -3728,6 +3732,7 @@ sleep 30
             "clone",
             "error",
             "hook-stopped",
+            "hook-missing",
             "info",
             "pull",
             "sign-in",

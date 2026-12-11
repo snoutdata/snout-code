@@ -293,6 +293,10 @@ Git runs your repository's `pre-push` hook before every push from SnoutCode, as 
 
 Fix what the hook found and click **Push Again**. To push past it this once, untick **Run Git hooks** first: the dialog warns that whatever the hook checks goes unchecked, and the push runs `git push --no-verify`. The box is ticked every time the dialog opens, so skipping a hook is always your own choice for that one push. **Push to…** has the same box.
 
+**Fix with AI** hands the agent in the console what the hook and Git said. It finds the hook, reads what it runs and works out why it failed: it fixes real problems in your code (failing tests, lint, type errors) and sorts out a hook that could not run, but it never disables or skips the hook, and it leaves the push to you.
+
+When the hook could not run because a program it needs was not found (`node: command not found`, for example), the dialog says so and names the program. The usual cause: SnoutCode starts Git with the PATH it was opened with, and tools such as nvm and Homebrew add their folders only in your terminal's shell, so a hook that works in a terminal can miss its program here. In that case **Fix with AI** is the main button, since pushing again would fail the same way.
+
 ### When Git cannot sign in
 
 When a pull, fetch, push or clone fails because Git could not sign in to the remote, **Git could not sign in** names the server, says what went wrong and what to do about it, and shows Git's own words. It recognizes:

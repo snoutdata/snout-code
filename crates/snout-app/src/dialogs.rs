@@ -273,6 +273,14 @@ fn sign_in_ask(
     Some((terminal, agent, crate::claude_ide::bridge::sign_in_prompt(details, repo, host)))
 }
 
+/// Fix with the agent, after the pre-push hook stopped a push: the folder its session runs in
+/// and the prompt. None without a repository.
+fn hook_ask(m: &Model, details: &str) -> Option<(PathBuf, String)> {
+    let repo = m.repo_root()?;
+    let agent = m.project_root().unwrap_or_else(|| repo.clone());
+    Some((agent, crate::claude_ide::bridge::hook_prompt(details, &repo)))
+}
+
 /// The folders the Clone dialog offers, most recent first: those holding the projects opened
 /// and cloned lately, so a clone can go beside any of them.
 pub(crate) fn clone_folders(settings: &crate::settings::Settings) -> Vec<PathBuf> {
@@ -893,8 +901,17 @@ impl Render for DialogBody {
                 buttons.push(ok("OK").on_click(cx.listener(|this, _, w, cx| this.close(w, cx))).into_any_element());
             }
             Dialog::HookStopped { push, details } => {
+                let ask = hook_ask(m, &details);
                 body.push(dim(ts!("dialogs-hook-stopped-body").into()).into_any_element());
                 body.push(code(&details).into_any_element());
+                // A hook that could not run says so less plainly than one that found a problem.
+                let missing = snout_core::missing_program(&details);
+                if let Some(program) = &missing {
+                    let text = t!("dialogs-hook-missing-program", program = program.clone());
+                    body.push(callout(Tone::Warning, text, &p).into_any_element());
+                }
+                // Pushing again fails the same way until the program is found: the agent leads.
+                let agent_leads = missing.is_some() && ask.is_some();
                 body.extend(self.hooks_choice(&p, cx));
                 let copy = details.clone();
                 buttons.push(
@@ -912,15 +929,22 @@ impl Render for DialogBody {
                         .on_click(cx.listener(|this, _, w, cx| this.close(w, cx)))
                         .into_any_element(),
                 );
-                let run_hooks = self.run_hooks;
-                buttons.push(on!(
-                    Button::new("ok", IconName::ArrowUp)
-                        .debug_selector("push-again")
-                        .primary()
+                if let Some((root, prompt)) = ask {
+                    let agent = crate::agents::console_agent(cx);
+                    let ai = Button::new("ai", agent.icon)
+                        .debug_selector("hook-fix-with-agent")
                         .focusable()
-                        .label(ts!("dialogs-push-again")),
-                    Action::RetryPush { push: push.clone(), run_hooks }
-                ));
+                        .label(ts!("dialogs-fix-with"));
+                    let ai = if agent_leads { ai.primary() } else { ai };
+                    buttons.push(on!(ai, Action::AskAgent { root, prompt }));
+                }
+                let run_hooks = self.run_hooks;
+                let again = Button::new("ok", IconName::ArrowUp)
+                    .debug_selector("push-again")
+                    .focusable()
+                    .label(ts!("dialogs-push-again"));
+                let again = if agent_leads { again } else { again.primary() };
+                buttons.push(on!(again, Action::RetryPush { push: push.clone(), run_hooks }));
             }
             Dialog::Info { text, .. } => {
                 body.push(dim(text).into_any_element());

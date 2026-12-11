@@ -999,6 +999,23 @@ pub fn sign_in_prompt(details: &str, repo: Option<&Path>, host: Option<&str>) ->
     )
 }
 
+/// The prompt that asks an agent why the pre-push hook of `repo` stopped a push, and to fix
+/// the cause rather than the hook. One line: it goes in as a paste, then Return.
+pub fn hook_prompt(details: &str, repo: &Path) -> String {
+    let said = details.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" | ");
+    format!(
+        "The pre-push hook of the Git repository in {repo} stopped a push from SnoutCode. The hook and Git said: {said}. \
+         Find the hook (`git config core.hooksPath`, else .git/hooks; husky, lefthook and pre-commit keep theirs \
+         elsewhere) and read what it runs. If it found real problems (failing tests, lint, type errors, a banned \
+         word), fix them in the code. If it could not run (a program it needs is missing, not installed, or not on \
+         the PATH), work out why and fix the setup: SnoutCode starts Git with the environment it was opened with, \
+         which can lack PATH folders a login shell adds (nvm, Homebrew, asdf), so a program your shell finds may \
+         be missing for the hook. Never disable, skip or weaken the hook, and do not push: tell me what you found \
+         and changed, and when it is ready for me to push again.",
+        repo = repo.display()
+    )
+}
+
 /// Send `prompt` to the console's agent in its session at `root` (started if it is not), and
 /// bring the console forward: the user's click on Fix with the agent asked for it. `note`
 /// says what was asked, given the agent's short name.

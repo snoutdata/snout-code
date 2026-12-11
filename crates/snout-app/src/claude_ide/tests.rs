@@ -2542,6 +2542,19 @@ fn the_sign_in_prompt_carries_the_error_on_one_line() {
     assert!(p.contains("--show-origin") && p.contains("Never print a token"), "{p}");
 }
 
+/// Fix with the agent, after the pre-push hook stopped a push: one line, with what the hook
+/// and Git said, the repository, the PATH a GUI app starts with, and never skipping the hook.
+#[test]
+fn the_hook_prompt_carries_the_error_on_one_line() {
+    let details =
+        "`git push` failed: pre-push: no node on PATH, so nothing was checked.\nerror: failed to push some refs to 'x'";
+    let p = super::bridge::hook_prompt(details, Path::new("/work/b"));
+    assert!(!p.contains('\n'), "{p}");
+    assert!(p.contains("repository in /work/b"), "{p}");
+    assert!(p.contains("no node on PATH, so nothing was checked. | error: failed to push"), "{p}");
+    assert!(p.contains("core.hooksPath") && p.contains("nvm") && p.contains("Never disable"), "{p}");
+}
+
 /// An agent sees every repository of the list with its path, reads how one signs in, and
 /// repairs a helper whose program Git cannot find once the user says yes.
 #[gpui::test]

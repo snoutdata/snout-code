@@ -159,6 +159,39 @@ pub fn push_stopped_by_hook(message: &str) -> bool {
         })
 }
 
+/// The program a failed hook could not find, from what its shell said: `node: command not
+/// found` (bash), `command not found: node` (zsh), `sh: 1: node: not found` (dash),
+/// `env: node: No such file or directory` (a `#!/usr/bin/env node` script), or a hook's own
+/// `no node on PATH`. None when nothing says a program was missing.
+pub fn missing_program(message: &str) -> Option<String> {
+    let name = |s: &str| -> Option<String> {
+        let s = s.trim().trim_matches(['\'', '"', '`']);
+        let s = s.rsplit('/').next().unwrap_or(s);
+        let ok = !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c));
+        ok.then(|| s.to_owned())
+    };
+    message.lines().map(str::trim).find_map(|l| {
+        if let Some((_, after)) = l.split_once("command not found: ") {
+            return name(after);
+        }
+        if let Some(before) = l.strip_suffix(": command not found").or_else(|| l.strip_suffix(": not found")) {
+            return name(before.rsplit(": ").next().unwrap_or(before));
+        }
+        if let Some((_, rest)) = l.split_once("env: ")
+            && let Some(before) = rest.strip_suffix(": No such file or directory")
+        {
+            return name(before);
+        }
+        let lower = l.to_ascii_lowercase();
+        let at = lower.find("no ")?;
+        let rest = &l[at + 3..];
+        let (prog, tail) = rest.split_once(' ')?;
+        (tail.starts_with("on PATH") || tail.starts_with("in PATH") || tail.starts_with("found on PATH"))
+            .then(|| name(prog))
+            .flatten()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,5 +350,29 @@ mod tests {
             assert!(!push_stopped_by_hook(m), "{m}");
         }
         assert!(push_stopped_by_hook("error: failed to push some refs to 'github.com:a/b.git'"));
+    }
+
+    #[test]
+    fn the_program_a_hook_could_not_find_is_named() {
+        for (said, program) in [
+            (".husky/pre-push: line 4: node: command not found", "node"),
+            ("zsh:1: command not found: pnpm", "pnpm"),
+            ("sh: 1: npx: not found", "npx"),
+            ("env: node: No such file or directory", "node"),
+            ("env: 'node': No such file or directory", "node"),
+            ("pre-push: no node on PATH, so nothing was checked. Fix the toolchain", "node"),
+            ("hook: /usr/local/bin/yarn: not found", "yarn"),
+        ] {
+            let e = format!("`git push` failed: {said}\nerror: failed to push some refs to 'x'");
+            assert_eq!(missing_program(&e).as_deref(), Some(program), "{said}");
+        }
+        for said in [
+            "error: failed to push some refs to 'x'",
+            "lint: 3 problems found",
+            "error: no tests found on this branch",
+            "fatal: not found: the remote said no",
+        ] {
+            assert_eq!(missing_program(said), None, "{said}");
+        }
     }
 }
