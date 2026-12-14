@@ -65,6 +65,7 @@ pub mod tour;
 pub mod ui;
 pub mod updates;
 pub mod welcome;
+pub mod window_place;
 pub mod workspace;
 pub mod wsl;
 
@@ -389,17 +390,25 @@ fn open_window_restoring(
     cx: &mut App,
 ) -> Option<gpui::AnyWindowHandle> {
     let mut bounds = Bounds::centered(None, size(px(1400.), px(900.)), cx);
+    let min = size(px(800.), px(500.));
+    // Where the window was last time, if that is still on a screen.
+    let screens: Vec<_> = cx.displays().iter().map(|d| d.bounds()).collect();
+    let mut window_bounds = window_place::dir(model.read(cx), cx)
+        .and_then(|dir| window_place::load(&dir))
+        .and_then(|p| p.bounds(&screens, min))
+        .unwrap_or(WindowBounds::Windowed(bounds));
     // Where to put the window instead (`x,y`), for runs driven from a script.
     if let Some((x, y)) = std::env::var("SNOUT_WINDOW_ORIGIN")
         .ok()
         .and_then(|v| v.split_once(',').and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?))))
     {
         bounds.origin = gpui::point(px(x), px(y));
+        window_bounds = WindowBounds::Windowed(bounds);
     }
     let opened = cx.open_window(
         WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(800.), px(500.))),
+            window_bounds: Some(window_bounds),
+            window_min_size: Some(min),
             // The app draws the title bar; the window buttons sit in it, centred.
             titlebar: Some(gpui::TitlebarOptions {
                 traffic_light_position: Some(gpui::point(px(13.), px(13.))),

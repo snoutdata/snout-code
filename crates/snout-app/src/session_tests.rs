@@ -63,6 +63,44 @@ fn side_docks_give_way_in_a_small_window() {
     assert_eq!((l, r), (180., 180.));
 }
 
+/// The docks keep their share of the window as it changes size; a window still opening (too
+/// small to be one) changes nothing.
+#[test]
+fn docks_keep_their_share_as_the_window_changes_size() {
+    use crate::workspace::dock_ratio;
+    let s = |w: f32, h: f32| gpui::size(gpui::px(w), gpui::px(h));
+    assert_eq!(dock_ratio(s(1400., 900.), s(2800., 1350.)), (2., 1.5));
+    assert_eq!(dock_ratio(s(2800., 1350.), s(1400., 900.)), (0.5, 1. / 1.5));
+    assert_eq!(dock_ratio(s(0., 0.), s(1400., 900.)), (1., 1.), "from a window still opening");
+    assert_eq!(dock_ratio(s(1400., 900.), s(100., 50.)), (1., 1.), "to one");
+}
+
+/// A start in a small window, maximised after, brings the docks back to their share: they
+/// do not narrow a little more at each start.
+#[gpui::test]
+fn docks_grow_back_with_the_window(cx: &mut TestAppContext) {
+    use gpui_component::dock::DockPlacement;
+    let (_model, ws, vcx) = open(cx, Settings::default());
+    vcx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+    vcx.run_until_parked();
+    let sizes = |vcx: &mut VisualTestContext| {
+        vcx.update(|_, cx| {
+            let d = ws.read(cx).dock.read(cx);
+            [DockPlacement::Left, DockPlacement::Bottom].map(|p| d.dock_size(p).map(f32::from).unwrap_or(0.))
+        })
+    };
+    let [left, bottom] = sizes(vcx);
+    assert!(left > 0. && bottom > 0., "{left} {bottom}");
+    vcx.simulate_resize(gpui::size(gpui::px(2800.), gpui::px(1800.)));
+    vcx.run_until_parked();
+    let [wide, high] = sizes(vcx);
+    assert!((wide - 2. * left).abs() < 1. && (high - 2. * bottom).abs() < 1., "{wide} {high}");
+    vcx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+    vcx.run_until_parked();
+    let [back, back_bottom] = sizes(vcx);
+    assert!((back - left).abs() < 1. && (back_bottom - bottom).abs() < 1., "{back} {back_bottom}");
+}
+
 #[gpui::test]
 fn the_welcome_page_stacks_its_actions_in_a_narrow_pane(cx: &mut TestAppContext) {
     let (_model, _ws, vcx) = open(cx, Settings::default());
