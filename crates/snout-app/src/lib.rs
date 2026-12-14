@@ -82,6 +82,8 @@ mod conflict_tests;
 #[cfg(test)]
 mod fix_tests;
 #[cfg(test)]
+mod island_tests;
+#[cfg(test)]
 mod java_tools_tests;
 #[cfg(test)]
 mod jstest_tests;

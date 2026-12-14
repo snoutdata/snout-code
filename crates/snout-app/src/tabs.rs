@@ -49,7 +49,7 @@ struct Skin {
 
 impl DockAreaRenderer for Skin {
     fn frame(&self, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        self.inner.frame(window, cx).bg(palette(cx).frame()).px(px(ISLAND_GAP))
+        self.inner.frame(window, cx).bg(palette(cx).frame()).p(px(ISLAND_GAP))
     }
 
     fn split_frame(&self, node: NodeId, axis: Axis, window: &mut Window, cx: &mut App) -> Stateful<Div> {
@@ -146,7 +146,7 @@ thread_local! {
 }
 
 /// Half the gap between two islands (each island's border of the frame colour), and their corners.
-const ISLAND_GAP: f32 = 3.;
+const ISLAND_GAP: f32 = crate::look::PANE_GAP;
 const ISLAND_RADIUS: f32 = 8.;
 
 /// The island's rounded corners, drawn over what is in it: GPUI clips to rectangles only, so a
@@ -211,7 +211,13 @@ impl TabGroupRenderer for Group {
         // chrome's, its edge a band of the frame with rounded corners inside it.
         let editor = is_editor_group(group, cx);
         let bg = if editor { p.panel } else { p.ground };
+        let name = if editor {
+            "editor".to_owned()
+        } else {
+            group.active_panel().map(|p| p.panel_name(cx).to_owned()).unwrap_or_default()
+        };
         frame
+            .debug_selector(move || format!("island-{name}"))
             .relative()
             .bg(bg)
             .border(px(ISLAND_GAP))

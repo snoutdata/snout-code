@@ -710,6 +710,7 @@ impl GitView {
             look::icon_button(id, g, tip, enabled, &p).when(enabled, |b| b.on_click(self.on_click(action)))
         };
         pane(&p)
+            .debug_selector(|| "git-pane-branches".into())
             .flex_1()
             .min_h_0()
             .child(
@@ -1287,7 +1288,12 @@ impl GitView {
                 })
                 .into_any_element()
         };
-        pane(&p).child(header).child(separator(&p)).child(body).into_any_element()
+        pane(&p)
+            .debug_selector(|| "git-pane-files".into())
+            .child(header)
+            .child(separator(&p))
+            .child(body)
+            .into_any_element()
     }
 
     fn commit_box(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -1387,6 +1393,7 @@ impl GitView {
             div().flex_none().h(px(32.)).px(px(8.)).flex().items_center().gap(px(8.)).child(amend_box).child(commit)
         };
         pane(&p)
+            .debug_selector(|| "git-pane-commit".into())
             .child(header)
             .child(separator(&p))
             .child(message)
@@ -1478,7 +1485,12 @@ impl GitView {
             );
             self.diff_area("diff-lines", layout, sbs, raw, cx)
         };
-        pane(&p).child(header).child(separator(&p)).child(body).into_any_element()
+        pane(&p)
+            .debug_selector(|| "git-pane-changes".into())
+            .child(header)
+            .child(separator(&p))
+            .child(body)
+            .into_any_element()
     }
 
     // ----- Journal -----------------------------------------------------------------------
@@ -1585,7 +1597,12 @@ impl GitView {
             ),
             BottomTab::Journal => self.journal_table(cx),
         };
-        pane(&p).child(tabs).child(separator(&p)).child(body).into_any_element()
+        pane(&p)
+            .debug_selector(|| "git-pane-journal".into())
+            .child(tabs)
+            .child(separator(&p))
+            .child(body)
+            .into_any_element()
     }
 
     fn journal_table(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -2226,10 +2243,9 @@ impl Render for GitView {
             .flex_none()
             .w(px(left_w))
             .h_full()
-            .px(px(5.))
             .flex()
             .flex_col()
-            .child(pane(&p).child(self.projects.clone()))
+            .child(pane(&p).debug_selector(|| "git-pane-projects".into()).child(self.projects.clone()))
             .child(self.handle(Split::Branches, cx))
             .child(div().flex_none().h(px(branches_h)).flex().flex_col().child(self.branches(cx)));
 
@@ -2271,7 +2287,13 @@ impl Render for GitView {
         };
 
         let console = self.console.clone().filter(|_| console_open).map(|view| {
-            div().flex_none().w(px(console_w)).h_full().pr(px(5.)).flex().flex_col().child(pane(&p).child(view))
+            div()
+                .flex_none()
+                .w(px(console_w))
+                .h_full()
+                .flex()
+                .flex_col()
+                .child(pane(&p).debug_selector(|| "git-pane-console".into()).child(view))
         });
 
         div()
@@ -2295,12 +2317,14 @@ impl Render for GitView {
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, _| this.dragging = None))
             .child(toolbar)
             .child(
+                // The panes' own margins make every gap one size, as the main window's islands.
                 div()
                     .flex_1()
                     .min_h_0()
                     .flex()
+                    .px(px(look::PANE_GAP))
                     .when(left_w > 0., |d| d.child(left).child(self.handle(Split::Left, cx)))
-                    .child(div().flex_1().min_w_0().h_full().px(px(5.)).flex().flex_col().child(center))
+                    .child(div().flex_1().min_w_0().h_full().flex().flex_col().child(center))
                     .when_some(console, |d, c| d.child(self.handle(Split::Console, cx)).child(c)),
             )
     }
