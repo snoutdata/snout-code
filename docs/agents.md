@@ -209,6 +209,8 @@ To review the changes:
 
 Reverting puts back exactly what the file held before the agent's first edit since your last review. Reverting a file the agent created deletes it. Accepting only takes the change off the list; the file stays as it is. A file changed in several turns shows under the first of them.
 
+A listed file changed again outside the agents (a Git restore, your own save, an edit in a terminal) is followed: its listed changes become what still differs from the file before the agent, and the file leaves the list once it is back as it was. Revert then puts back only what is left.
+
 Accept All Claude Changes (⌥⇧⌘Y), Revert All Claude Changes (⌥⇧⌘Z) and Show Agent Changes work wherever the keyboard is. They are in the Code menu and the command palette (⇧⌘P), and their keys can be changed in the keymap.
 
 ### Review in the editor

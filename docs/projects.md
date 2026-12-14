@@ -221,3 +221,20 @@ In both views:
   [Terminal](terminal.md#open-in-external-terminal). Reload from Disk reads the project's
   folders and open files again, for changes made outside SnoutCode; see
   [When a file changes on disk](editor.md#when-a-file-changes-on-disk).
+- Right click a file or folder and choose **Move to Trash** to delete it. See
+  [Delete a file or folder](#delete-a-file-or-folder).
+
+### Delete a file or folder
+
+Right click a file or folder in either view and choose **Move to Trash**. SnoutCode asks first,
+naming what goes; click **Move to Trash** to confirm. You can still get it back from the Trash.
+
+Hold Shift while you click the menu entry to delete it permanently instead: the entry reads
+**Delete Permanently**, and so does the dialog. A folder goes with everything in it, and it
+cannot be undone. Where the machine has no Trash (some remote machines), the entry is
+**Delete** and always deletes permanently, after asking.
+
+- ⏎ never confirms a delete. Click the button, or press ⌘⌫ (Ctrl+Backspace on Windows and
+  Linux); Esc cancels.
+- The project's own folder has no delete entry.
+- A tab open on a deleted file stays open; close it, or saving it writes the file again.
