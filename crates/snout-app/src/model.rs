@@ -1374,6 +1374,7 @@ impl Model {
     fn apply_opened(&mut self, o: Opened, cx: &mut Context<Self>) {
         let root = o.git.as_ref().ok().map(|g| g.repo.root().to_owned());
         self.remember(root.as_deref(), &o.project);
+        crate::remote::project_opened(&o.project, cx);
         self.settings.current = Some(o.project.clone());
         self.project = Some(o.project);
         self.files_alone = false;

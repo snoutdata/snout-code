@@ -678,6 +678,15 @@ pub fn restore_choice(opened_meanwhile: bool, folder_there: bool) -> Restore {
     }
 }
 
+/// A project opened on the window's connection (also one opened while already connected):
+/// first among the recent projects, and the one the next start opens again.
+pub fn project_opened(path: &Path, cx: &mut App) {
+    let Some(name) = cx.try_global::<Remote>().and_then(|r| r.connection.as_ref()).map(|c| c.name.clone()) else {
+        return;
+    };
+    cx.global_mut::<Remote>().opened(RemoteProject { host: name, path: path.to_owned() });
+}
+
 /// A remote project could not be opened: if it was the one to open again at start, stop
 /// trying, so the next start opens this machine's project.
 pub fn forget_last(p: &RemoteProject, cx: &mut App) {
@@ -786,6 +795,27 @@ mod tests {
             assert_eq!(Recents::load(&dir).last, None, "closing the connection forgets it");
             assert_eq!(Recents::load(&dir).projects, std::slice::from_ref(&shop), "but not the recent project");
             assert_eq!(to_restore(false, cx), None);
+        });
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Another project opened on the same connection becomes the one the next start opens,
+    /// without connecting again. With no connection, nothing changes.
+    #[gpui::test]
+    fn a_project_opened_on_the_connection_is_the_one_the_next_start_opens(cx: &mut gpui::TestAppContext) {
+        let dir = crate::tests::scratch_dir("remote-last-same-host");
+        let hub = RemoteProject { host: "devbox".into(), path: "/home/me/hub".into() };
+        let web = RemoteProject { host: "devbox".into(), path: "/home/me/web".into() };
+        cx.update(|cx| {
+            cx.set_global(Remote { main_store: Some(Store::at(dir.join("settings.json"))), ..Default::default() });
+            project_opened(&hub.path, cx);
+            assert_eq!(Recents::load(&dir).last, None, "no connection, nothing kept");
+            cx.global_mut::<Remote>().connection =
+                Some(Connection { name: "devbox".into(), host: None, status: Status::Connected });
+            cx.global_mut::<Remote>().opened(hub.clone());
+            project_opened(&web.path, cx);
+            assert_eq!(Recents::load(&dir).last.as_ref(), Some(&web));
+            assert_eq!(Recents::load(&dir).projects, vec![web.clone(), hub.clone()]);
         });
         let _ = std::fs::remove_dir_all(dir);
     }
