@@ -270,6 +270,38 @@ pub fn small_button(
         .child(text.into())
 }
 
+/// [`small_button`] for the action to take: the accent, with a darker edge so it reads
+/// against the fill.
+pub fn small_accent_button(
+    id: impl Into<ElementId>,
+    ico: impl Into<crate::components::Ico>,
+    text: impl Into<SharedString>,
+    p: &Palette,
+) -> Stateful<Div> {
+    let (fill, ink) = (p.accent, p.on_accent);
+    let hover = mix(fill, 0.88, p.fg);
+    div()
+        .id(id)
+        .flex_none()
+        .px(px(8.))
+        .h(px(22.))
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .rounded(px(6.))
+        .border_1()
+        .border_color(mix(fill, 0.45, gpui::black()))
+        .bg(fill)
+        .text_color(ink)
+        .text_size(px(12.))
+        .font_weight(gpui::FontWeight::MEDIUM)
+        .cursor_pointer()
+        .hover(move |s| s.bg(hover))
+        .whitespace_nowrap()
+        .child(crate::components::icon(ico, 12., ink))
+        .child(text.into())
+}
+
 /// The primary action of a pane, with its icon: the accent, solid, grey while it cannot be
 /// pressed.
 pub fn primary_button(

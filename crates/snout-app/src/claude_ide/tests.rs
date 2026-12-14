@@ -812,6 +812,100 @@ fn claude_edits_reported_by_its_hooks_play_out_and_wait_for_review(cx: &mut Test
     let _ = std::fs::remove_dir_all(lock_dir);
 }
 
+/// Revert clicked in the Agent Changes panel: the file goes back, and the app does not panic
+/// on the panel reading itself while the click runs.
+#[gpui::test]
+fn revert_from_the_changes_panel_puts_the_file_back(cx: &mut TestAppContext) {
+    let (repo, lock_dir, _model, ws, _client, cx) = connected("claude-panel-revert", cx);
+    let (port, cmd) = hook_command(&ws, cx);
+    let hello = repo.join("src/demo/Hello.java");
+    run_hook(port, &cmd, json!({ "hook_event_name": "UserPromptSubmit", "session_id": "fake-session", "prompt": "x" }));
+    run_hook(port, &cmd, tool_hook("PreToolUse", "Edit", &hello));
+    std::fs::write(&hello, HELLO_V2).unwrap();
+    run_hook(port, &cmd, tool_hook("PostToolUse", "Edit", &hello));
+    pump_until(cx, "the change listed", |cx| settled(&ws, cx) && !listed(&ws, cx).is_empty());
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.show_tool(crate::workspace::Tool::ClaudeChanges, w, cx)));
+    pump(cx, 100);
+    let at = cx.debug_bounds("claude-revert-file-0").expect("the file's Revert button").center();
+    cx.simulate_click(at, gpui::Modifiers::none());
+    pump_until(cx, "the file put back", |_| std::fs::read_to_string(&hello).unwrap() == HELLO);
+    pump_until(cx, "nothing listed", |cx| settled(&ws, cx) && listed(&ws, cx).is_empty());
+    let _ = std::fs::remove_dir_all(repo);
+    let _ = std::fs::remove_dir_all(lock_dir);
+}
+
+/// An agent's change put back another way (a Git restore): it leaves the list, and the tab's
+/// marks and card go with it, so a Revert there cannot write the agent's text back.
+#[gpui::test]
+fn a_change_restored_outside_the_app_leaves_the_list(cx: &mut TestAppContext) {
+    let (repo, lock_dir, _model, ws, _client, cx) = connected("claude-restored", cx);
+    let (port, cmd) = hook_command(&ws, cx);
+    let hello = repo.join("src/demo/Hello.java");
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.open_file(hello.clone(), None, false, w, cx)));
+    let editor = editor_of(&ws, &hello, cx).unwrap();
+    // The watcher starts with the first look at the project.
+    pump(cx, 300);
+    std::thread::sleep(Duration::from_millis(300));
+    run_hook(port, &cmd, json!({ "hook_event_name": "UserPromptSubmit", "session_id": "fake-session", "prompt": "x" }));
+    run_hook(port, &cmd, tool_hook("PreToolUse", "Edit", &hello));
+    std::fs::write(&hello, HELLO_V2).unwrap();
+    run_hook(port, &cmd, tool_hook("PostToolUse", "Edit", &hello));
+    pump_until(cx, "the change listed", |cx| settled(&ws, cx) && !listed(&ws, cx).is_empty());
+    pump_until(cx, "the marks", |cx| cx.update(|_, cx| !editor.read(cx).claude_hunks.is_empty()));
+    // Past the hooks' hold on the file, as a restore would be.
+    std::thread::sleep(super::bridge::HOOKED + Duration::from_millis(200));
+    std::fs::write(&hello, HELLO).unwrap();
+    pump_until(cx, "the change gone", |cx| settled(&ws, cx) && listed(&ws, cx).is_empty());
+    pump_until(cx, "the tab restored", |cx| text_of(&editor, cx) == HELLO);
+    pump_until(cx, "no marks", |cx| cx.update(|_, cx| editor.read(cx).agent_lane(cx).is_empty()));
+    let _ = std::fs::remove_dir_all(repo);
+    let _ = std::fs::remove_dir_all(lock_dir);
+}
+
+/// Two changes, one taken out on disk (`sed -i '1d'`), then the other reverted from the
+/// tab's card: only that one goes, the one taken out stays out.
+#[gpui::test]
+fn reverting_what_is_left_after_a_partial_restore(cx: &mut TestAppContext) {
+    use crate::editor::{ClaudeRequest, EditorEvent};
+    let (repo, lock_dir, _model, ws, _client, cx) = connected("claude-partial", cx);
+    let (port, cmd) = hook_command(&ws, cx);
+    let hello = repo.join("src/demo/Hello.java");
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.open_file(hello.clone(), None, false, w, cx)));
+    let editor = editor_of(&ws, &hello, cx).unwrap();
+    pump(cx, 300);
+    std::thread::sleep(Duration::from_millis(300));
+    run_hook(port, &cmd, json!({ "hook_event_name": "UserPromptSubmit", "session_id": "fake-session", "prompt": "x" }));
+    run_hook(port, &cmd, tool_hook("PreToolUse", "Edit", &hello));
+    std::fs::write(&hello, format!("// top\n{HELLO}// bottom\n")).unwrap();
+    run_hook(port, &cmd, tool_hook("PostToolUse", "Edit", &hello));
+    pump_until(cx, "two changes", |cx| settled(&ws, cx) && listed(&ws, cx).first().is_some_and(|f| f.1 == 2));
+    pump_until(cx, "the edit played out", |cx| cx.update(|_, cx| editor.read(cx).live.is_none()));
+    // The panel open with the file's changes listed, as it draws them while the diff is redone.
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.show_tool(crate::workspace::Tool::ClaudeChanges, w, cx)));
+    let c = changes(&ws, cx);
+    cx.update(|_, cx| {
+        c.update(cx, |c, cx| {
+            c.expanded.insert(hello.clone());
+            cx.notify();
+        })
+    });
+    pump(cx, 100);
+    assert!(cx.debug_bounds("claude-hunk-0-1").is_some(), "both changes listed in the panel");
+    std::thread::sleep(super::bridge::HOOKED + Duration::from_millis(200));
+    let bottom_only = format!("{HELLO}// bottom\n");
+    std::fs::write(&hello, &bottom_only).unwrap();
+    pump_until(cx, "one change left", |cx| settled(&ws, cx) && listed(&ws, cx).first().is_some_and(|f| f.1 == 1));
+    pump_until(cx, "the tab", |cx| text_of(&editor, cx) == bottom_only);
+    pump_until(cx, "one mark", |cx| cx.update(|_, cx| editor.read(cx).claude_hunks.len() == 1));
+    let lines = cx.update(|_, cx| editor.read(cx).claude_hunks[0].new_lines.clone());
+    cx.update(|_, cx| editor.update(cx, |_, cx| cx.emit(EditorEvent::Claude(ClaudeRequest::RevertHunk(lines)))));
+    pump(cx, 16);
+    pump_until(cx, "back as it was", |_| std::fs::read_to_string(&hello).unwrap() == HELLO);
+    pump_until(cx, "nothing listed", |cx| settled(&ws, cx) && listed(&ws, cx).is_empty());
+    let _ = std::fs::remove_dir_all(repo);
+    let _ = std::fs::remove_dir_all(lock_dir);
+}
+
 /// The console's Claude at work with its hooks heard, and a file changed by something else
 /// (Claude Code in another terminal): the change is not put down to it. The tab simply
 /// takes the new text, with no dot and nothing waiting for review.

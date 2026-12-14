@@ -1010,6 +1010,7 @@ impl EditorPanel {
         let row = self.blame_row(line);
         if let Row::Agent(edit) = row {
             self.blame.card = None;
+            self._agent_card_hide = None;
             let run = self
                 .agent_lines
                 .as_ref()
@@ -1025,10 +1026,7 @@ impl EditorPanel {
             }
             return;
         }
-        if self.agent_card.is_some() && !self.card_hovered {
-            self.agent_card = None;
-            cx.notify();
-        }
+        self.hide_agent_card_soon(cx);
         if row == Row::Blank {
             return;
         }
@@ -1058,7 +1056,7 @@ impl EditorPanel {
 
     fn hide_blame_card_soon(&mut self, cx: &mut Context<Self>) {
         self.blame._card = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_millis(180)).await;
+            cx.background_executor().timer(super::claude::CARD_HIDE).await;
             let _ = this.update(cx, |this, cx| {
                 if !this.blame.card_hovered {
                     this.blame.card = None;

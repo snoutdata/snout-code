@@ -876,6 +876,47 @@ fn keyboard_shortcuts_reach_the_workspace(cx: &mut TestAppContext) {
     let _ = std::fs::remove_dir_all(repo);
 }
 
+/// Delete from a tree: it always asks, ⏎ never confirms, Shift (trash false) deletes a file
+/// or a whole folder for good.
+#[gpui::test]
+fn deleting_from_a_tree_always_asks(cx: &mut TestAppContext) {
+    use crate::model::Dialog;
+    let repo = demo_repo("delete-path");
+    let (file, dir) = (repo.join("scratch.txt"), repo.join("junk"));
+    std::fs::write(&file, "x").unwrap();
+    std::fs::create_dir_all(dir.join("deep")).unwrap();
+    std::fs::write(dir.join("deep/a.txt"), "a").unwrap();
+    let (model, _ws, cx) = open(cx, with_repo(&repo));
+    let host = cx.update(|_, cx| crate::host::host(cx));
+    act(&model, cx, Action::AskDeletePath(repo.clone(), false));
+    cx.run_until_parked();
+    cx.update(|_, cx| assert!(model.read(cx).dialog.is_none(), "never the project itself"));
+    act(&model, cx, Action::AskDeletePath(file.clone(), true));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let d = &model.read(cx).dialog;
+        let trash = snout_core::can_trash(&*host);
+        assert!(matches!(d, Some(Dialog::ConfirmDeletePath { trash: t, .. }) if *t == trash), "{d:?}");
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(file.exists(), "Esc keeps it");
+    act(&model, cx, Action::AskDeletePath(file.clone(), false));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(file.exists(), "⏎ does not delete");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-backspace" } else { "ctrl-backspace" });
+    cx.run_until_parked();
+    assert!(!file.exists(), "deleted for good");
+    act(&model, cx, Action::AskDeletePath(dir.clone(), false));
+    cx.run_until_parked();
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-backspace" } else { "ctrl-backspace" });
+    cx.run_until_parked();
+    assert!(!dir.exists(), "a folder goes with what is in it");
+    let _ = std::fs::remove_dir_all(repo);
+}
+
 #[gpui::test]
 fn discarding_takes_a_click_or_cmd_backspace_never_enter(cx: &mut TestAppContext) {
     let repo = demo_repo("discard-keys");

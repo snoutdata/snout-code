@@ -45,6 +45,12 @@ pub struct FileChange {
 }
 
 impl FileChange {
+    /// Its texts changed and the diff is being worked out again: until then there are no
+    /// hunks, as the old ones point into the old texts.
+    fn stale(&mut self) {
+        self.hunks = Arc::new(Vec::new());
+    }
+
     pub fn created(&self) -> bool {
         self.base.is_none()
     }
@@ -209,6 +215,18 @@ impl ChangeSet {
         true
     }
 
+    /// `path` changed outside the agents: its listed change takes the text now (none: gone).
+    /// Returns whether a listed file's text changed.
+    pub fn outside_edit(&mut self, path: &Path, now: Option<Arc<String>>) -> bool {
+        let Some(f) = self.file_mut(path) else { return false };
+        if f.now == now {
+            return false;
+        }
+        f.now = now;
+        f.stale();
+        true
+    }
+
     /// The file's diff worked out again, after its texts changed here.
     pub fn set_diff(&mut self, path: &Path, diff: Diffed) {
         let gone = match self.file_mut(path) {
@@ -258,6 +276,7 @@ impl ChangeSet {
         next.push_str(&now[h.new.clone()]);
         next.push_str(&base[h.old.end..]);
         f.base = Some(Arc::new(next));
+        f.stale();
         Some((f.base.clone(), f.now.clone()))
     }
 
@@ -273,6 +292,7 @@ impl ChangeSet {
         // A file Claude made, with its only hunk reverted: it goes.
         let text = (f.base.is_some() || !next.is_empty()).then_some(next);
         f.now = text.clone().map(Arc::new);
+        f.stale();
         Some(Restore { path: path.to_owned(), text })
     }
 
@@ -377,5 +397,32 @@ mod tests {
         assert_eq!(set.file(p).unwrap().source, Source::Watcher);
         // Without any snapshot there is nothing to compare: not listed.
         assert!(!set.after_edit(Path::new("/x"), None, arc("b\n"), Diffed::default(), "", Source::Watcher, "codex"));
+    }
+
+    /// Once its texts change here, a file has no hunks until its diff is worked out again: the
+    /// old ones point into the old texts, and the panel or a click would cut out of bounds.
+    #[test]
+    fn hunks_go_with_the_texts_they_point_into() {
+        let p = Path::new("/a");
+        let three = |set: &mut ChangeSet| {
+            *set = ChangeSet::default();
+            assert!(edit(set, "/a", Some(A0), Some("top\none\ntwo\nthree\nfour\nfive\nbottom\n")));
+            assert_eq!(set.file(p).unwrap().hunks.len(), 2);
+        };
+        let mut set = ChangeSet::default();
+        three(&mut set);
+        assert!(set.revert_hunk(p, 1).is_some());
+        assert!(set.file(p).unwrap().hunks.is_empty(), "reverted: none until the diff is redone");
+        three(&mut set);
+        assert!(set.accept_hunk(p, 0).is_some());
+        assert!(set.file(p).unwrap().hunks.is_empty(), "accepted: likewise");
+        three(&mut set);
+        assert!(set.outside_edit(p, arc("one\ntwo\nthree\nfour\nfive\nbottom\n")));
+        assert!(set.file(p).unwrap().hunks.is_empty(), "changed on disk: likewise");
+        assert!(set.revert_hunk(p, 0).is_none(), "and a click meanwhile does nothing");
+        let f = set.file(p).unwrap();
+        let d = Diffed::of(f.base.as_deref().map(String::as_str), f.now.as_deref().map(String::as_str));
+        set.set_diff(p, d);
+        assert_eq!(set.file(p).unwrap().hunks.len(), 1, "the diff redone: the bottom line only");
     }
 }

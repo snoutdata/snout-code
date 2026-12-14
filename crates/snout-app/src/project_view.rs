@@ -17,7 +17,7 @@ use gpui_component::Sizable as _;
 use gpui_component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_component::scroll::ScrollableElement as _;
 
-use crate::files::{Entry, FileTree, GitMark, ROW, git_marks};
+use crate::files::{Entry, FileTree, GitMark, ROW, delete_item, git_marks};
 use crate::glyphs::{Icon, icon};
 use crate::look;
 use crate::model::{Action, Model};
@@ -907,8 +907,8 @@ impl ProjectView {
             .context_menu(move |menu, window, cx| {
                 let Some(path) = menu_path.clone() else { return menu };
                 // On the project itself: its settings, when it is a project (not a plain folder).
-                let settings = model.read(cx).project_root().as_deref() == Some(path.as_path())
-                    && window.is_action_available(&crate::menus::ProjectStructure, cx);
+                let is_root = model.read(cx).project_root().as_deref() == Some(path.as_path());
+                let settings = is_root && window.is_action_available(&crate::menus::ProjectStructure, cx);
                 let menu = if settings {
                     menu.item(
                         PopupMenuItem::new(ts!("cmd-project-structure"))
@@ -953,6 +953,7 @@ impl ProjectView {
                         .icon(crate::components::menu_icon(crate::components::IconName::Copy))
                         .on_click(send(Action::Copy(path.display().to_string()))),
                 )
+                .when(!is_root, |m| m.item(delete_item(&model, &path, cx)))
                 .separator()
                 .item(
                     PopupMenuItem::new(ts!("tabs-reload-from-disk"))

@@ -118,6 +118,7 @@ fn look(d: &Dialog, m: &Model) -> (Tone, Option<&'static Drawing>, Option<Shared
             };
             (Tone::Danger, Some(spots::discard()), Some(text.into()))
         }
+        Dialog::ConfirmDeletePath { .. } => (Tone::Danger, Some(spots::discard()), None),
         Dialog::ConfirmCheckout(_) => (
             Tone::Git,
             Some(spots::stash()),
@@ -200,6 +201,8 @@ fn title(d: &Dialog, m: &Model) -> SharedString {
         Dialog::SetUpstream(name) => t!("dialogs-set-upstream-of", name = name.to_string()).into(),
         Dialog::ConfirmDeleteFiles(_) if snout_core::can_trash(&*m.host) => ts!("dialogs-move-to-the-trash").into(),
         Dialog::ConfirmDeleteFiles(_) => ts!("dialogs-delete-files").into(),
+        Dialog::ConfirmDeletePath { trash: true, .. } => ts!("dialogs-move-to-the-trash").into(),
+        Dialog::ConfirmDeletePath { trash: false, .. } => ts!("dialogs-delete-permanently").into(),
         Dialog::PullProblem { problem: PullProblem::Divergent, .. } => {
             ts!("dialogs-both-sides-have-new-commits").into()
         }
@@ -619,6 +622,7 @@ impl DialogBody {
         match self.dialog.clone() {
             Dialog::ConfirmDiscard(entries) => Some(Action::Discard(entries)),
             Dialog::ConfirmDeleteFiles(entries) => Some(Action::DeleteFiles(entries)),
+            Dialog::ConfirmDeletePath { path, trash } => Some(Action::DeletePath(path, trash)),
             Dialog::DeleteBranch { name, upstream } => Some(Action::DeleteBranch {
                 name,
                 force: self.force,
@@ -968,6 +972,22 @@ impl Render for DialogBody {
                 buttons.push(on!(
                     danger(if trash { ts!("dialogs-move-to-trash") } else { ts!("dialogs-delete") }),
                     Action::DeleteFiles(entries)
+                ));
+            }
+            Dialog::ConfirmDeletePath { path, trash } => {
+                body.push(FileChip::new("delete-path", path.display().to_string()).max_chars(46).into_any_element());
+                body.push(if trash {
+                    callout(Tone::Info, ts!("dialogs-you-can-still-get-it-back"), &p).into_any_element()
+                } else {
+                    callout(Tone::Danger, ts!("dialogs-this-cannot-be-undone"), &p).into_any_element()
+                });
+                if trash {
+                    body.push(dim(ts!("dialogs-shift-deletes-permanently").into()).into_any_element());
+                }
+                buttons.push(cancel);
+                buttons.push(on!(
+                    danger(if trash { ts!("dialogs-move-to-trash") } else { ts!("dialogs-delete") }),
+                    Action::DeletePath(path, trash)
                 ));
             }
             Dialog::ConfirmCheckout(target) => {

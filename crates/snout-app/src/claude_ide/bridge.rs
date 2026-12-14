@@ -43,7 +43,7 @@ const TYPING: Duration = Duration::from_millis(1_500);
 /// A followed file stays in front at least this long before the next one takes its place.
 const DWELL: Duration = Duration::from_millis(700);
 /// The hooks reported a file this recently: the watcher leaves it to them.
-const HOOKED: Duration = Duration::from_secs(5);
+pub(super) const HOOKED: Duration = Duration::from_secs(5);
 
 /// The watch on the project, set up off the UI thread.
 struct Watch {
@@ -1323,7 +1323,8 @@ fn follow_watched(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Work
                 .ok()
                 .and_then(|r| r.status().ok())
                 .map(|s| s.files.into_iter().map(|f| f.path).collect());
-            changed
+            let gone: Vec<PathBuf> = changed.iter().filter(|p| !host.is_file(p)).cloned().collect();
+            let files = changed
                 .into_iter()
                 .zip(unknown)
                 .filter(|(p, _)| host.is_file(p))
@@ -1335,14 +1336,18 @@ fn follow_watched(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Work
                         (unknown && !clean).then(|| snout_core::gutter::head_text(&*host, &root, &rel)).flatten();
                     Some((path, text, head, clean))
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            (files, gone)
         }
     });
     w.reading = Some(cx.spawn_in(window, async move |ws, cx| {
-        let files = read.await;
+        let (files, gone) = read.await;
         let _ = ws.update_in(cx, |ws, window, cx| {
             if let Some(w) = ws.claude.as_mut().and_then(|b| b.watch.as_mut()) {
                 w.reading = None;
+            }
+            for path in gone.iter().filter(|p| !left_to_hooks(ws, p)) {
+                changes_of(ws, cx).update(cx, |c, cx| c.outside_edit(path, None, cx));
             }
             follow_changed(ws, &root, files, window, cx);
         });
@@ -1367,6 +1372,10 @@ fn follow_changed(
     let open: Vec<PathBuf> = ws.editors(cx).into_iter().map(|e| e.read(cx).path.clone()).collect();
     for (path, text, head, clean) in files {
         let hooked = left_to_hooks(ws, &path);
+        if !hooked {
+            let now = Some(Arc::new(text.clone()));
+            changes_of(ws, cx).update(cx, |c, cx| c.outside_edit(&path, now, cx));
+        }
         let Some(b) = ws.claude.as_mut() else { return };
         if b.known.len() > 512 {
             b.known.clear();
