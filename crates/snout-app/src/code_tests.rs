@@ -296,24 +296,31 @@ fn the_font_zooms_for_every_editor_and_is_remembered(cx: &mut TestAppContext) {
 #[gpui::test]
 fn closing_a_tab_or_the_window_with_changes_asks_first(cx: &mut TestAppContext) {
     let (repo, model, ws, editor, cx) = open_text("C.java", "class C {}\n", (0, 0), cx);
+    let asking = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.debug_bounds("save-ok").is_some()
+    };
     cx.simulate_keystrokes("x");
     cx.simulate_keystrokes(&crate::keymap::platform_keys("cmd-w"));
-    assert!(cx.has_pending_prompt(), "⌘W on a changed tab asks");
-    cx.simulate_prompt_answer("Cancel");
+    assert!(asking(cx), "⌘W on a changed tab asks, in the app's own dialog");
+    assert!(!cx.has_pending_prompt(), "not the system's prompt");
+    cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert_eq!(tab_names(&ws, cx), ["C.java"], "Cancel keeps the tab");
+    assert_eq!(tab_names(&ws, cx), ["C.java"], "Esc cancels and keeps the tab");
     cx.update(|w, cx| editor.update(cx, |e, cx| e.go_to(0, 0, w, cx)));
     cx.simulate_keystrokes(&crate::keymap::platform_keys("cmd-w"));
-    cx.simulate_prompt_answer("Save");
+    assert!(asking(cx));
+    cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert!(tab_names(&ws, cx).is_empty(), "Save closes it");
+    assert!(tab_names(&ws, cx).is_empty(), "⏎ saves and closes it");
     assert_eq!(std::fs::read_to_string(repo.join("C.java")).unwrap(), "xclass C {}\n");
 
-    // A clean tab closes without asking; Don't Save drops the changes.
+    // A clean tab closes without asking; Don't Save (⌘⌫) drops the changes.
     act(&model, cx, Action::OpenFile(repo.join("README.md"), Some((0, 0))));
     cx.simulate_keystrokes("y");
     cx.simulate_keystrokes(&crate::keymap::platform_keys("cmd-w"));
-    cx.simulate_prompt_answer("Don't Save");
+    assert!(asking(cx));
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-backspace" } else { "ctrl-backspace" });
     cx.run_until_parked();
     assert!(tab_names(&ws, cx).is_empty());
     assert_eq!(std::fs::read_to_string(repo.join("README.md")).unwrap(), "# demo\n");
@@ -323,8 +330,8 @@ fn closing_a_tab_or_the_window_with_changes_asks_first(cx: &mut TestAppContext) 
     assert!(cx.update(|w, cx| ws.update(cx, |ws, cx| ws.confirm_unsaved(false, w, cx))));
     cx.simulate_keystrokes("z");
     assert!(!cx.update(|w, cx| ws.update(cx, |ws, cx| ws.confirm_unsaved(false, w, cx))));
-    assert!(cx.has_pending_prompt());
-    cx.simulate_prompt_answer("Save");
+    assert!(asking(cx));
+    crate::quit_tests::click(cx, "save-ok");
     cx.run_until_parked();
     assert_eq!(std::fs::read_to_string(repo.join("README.md")).unwrap(), "z# demo\n");
     let _ = std::fs::remove_dir_all(repo);
