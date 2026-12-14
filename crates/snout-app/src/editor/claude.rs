@@ -1648,11 +1648,12 @@ impl EditorPanel {
             t!("editor-lines-2", start = (lines.start + 1).to_string(), end = (lines.end).to_string())
         };
         let (h1, h2, h3) = (hunk.clone(), hunk.clone(), hunk.clone());
+        let (at, w) = self.fit_card(card.at, 320., cx);
         let body = div()
             .id("agent-card")
             .debug_selector(|| "agent-card".into())
             .occlude()
-            .w(px(320.))
+            .w(w)
             .p(px(10.))
             .flex()
             .flex_col()
@@ -1763,7 +1764,7 @@ impl EditorPanel {
                     }),
             );
         Some(
-            gpui::deferred(gpui::anchored().position(card.at).snap_to_window_with_margin(px(8.)).child(body))
+            gpui::deferred(gpui::anchored().position(at).snap_to_window_with_margin(px(8.)).child(body))
                 .with_priority(2)
                 .into_any_element(),
         )

@@ -432,10 +432,17 @@ impl Workspace {
             .children(stop_button)
             .child(div().w(px(6.)))
             .child(
-                icon_button("title-search", Icon::Search, ts!("title-search-everywhere-a"), true, &p)
-                    .relative()
-                    .child(crate::tour::anchor("title-search"))
-                    .on_click(cx.listener(|this, _, w, cx| this.search_everywhere(w, cx))),
+                // Search needs a project to look in: without one it greys out and says so.
+                icon_button(
+                    "title-search",
+                    Icon::Search,
+                    if ready { ts!("title-search-everywhere-a") } else { ts!("title-open-a-project-to-search-it") },
+                    ready,
+                    &p,
+                )
+                .relative()
+                .child(crate::tour::anchor("title-search"))
+                .when(ready, |d| d.on_click(cx.listener(|this, _, w, cx| this.search_everywhere(w, cx)))),
             )
             .child(
                 icon_button("title-settings", Icon::Gear, ts!("title-settings"), true, &p)

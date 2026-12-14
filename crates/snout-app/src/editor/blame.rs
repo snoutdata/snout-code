@@ -475,6 +475,19 @@ pub struct Revision {
     _task: Option<Task<()>>,
 }
 
+/// The narrowest a card gets, however narrow the editor.
+const CARD_MIN_W: f32 = 320.;
+
+/// [`EditorPanel::fit_card`] for an editor at `area`.
+fn fit_card_in(at: Point<Pixels>, width: f32, area: Bounds<Pixels>) -> (Point<Pixels>, Pixels) {
+    if area.size.width <= px(16.) {
+        return (at, px(width));
+    }
+    let w = px(width).min(area.size.width - px(16.)).max(px(width.min(CARD_MIN_W)));
+    let x = at.x.min(area.right() - px(8.) - w).max(area.left() + px(8.));
+    (point(x, at.y), w)
+}
+
 /// What was drawn last: the column and its rows (buffer line, where), and the hints.
 #[derive(Clone, Debug, Default)]
 pub struct Painted {
@@ -1166,16 +1179,24 @@ impl EditorPanel {
 
     // ----- The cards ---------------------------------------------------------------------------
 
+    /// Where a card `width` wide opens from `at`, and its width, kept inside the editor: narrower
+    /// in a narrow editor, moved left where it would run past the right edge. Never under
+    /// `CARD_MIN_W`: in an editor narrower than that, the card runs over the panel beside it.
+    pub(super) fn fit_card(&self, at: Point<Pixels>, width: f32, cx: &App) -> (Point<Pixels>, Pixels) {
+        fit_card_in(at, width, self.state.read(cx).input_bounds())
+    }
+
     /// A line's card: who changed it, when, the commit's hash and message, and what to do.
     pub(super) fn blame_card_view(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let card = self.blame.card.as_ref()?;
         let p = palette(cx);
         let row = self.blame_row(card.line);
+        let (at, w) = self.fit_card(card.at, 420., cx);
         let body = div()
             .id("blame-card")
             .debug_selector(|| "blame-card".into())
             .occlude()
-            .w(px(420.))
+            .w(w)
             .p(px(12.))
             .flex()
             .flex_col()
@@ -1356,7 +1377,7 @@ impl EditorPanel {
             _ => return None,
         };
         Some(
-            gpui::deferred(gpui::anchored().position(card.at).snap_to_window_with_margin(px(8.)).child(body))
+            gpui::deferred(gpui::anchored().position(at).snap_to_window_with_margin(px(8.)).child(body))
                 .with_priority(2)
                 .into_any_element(),
         )
@@ -1370,12 +1391,13 @@ impl EditorPanel {
         let p = palette(cx);
         let authors = authors_of(card.decl.lines.clone(), |l| self.blame_row(l), &data.blame);
         let total: usize = authors.iter().map(|a| a.lines).sum();
+        let (at, w) = self.fit_card(card.at, 340., cx);
         let now = now_secs();
         let body = div()
             .id("blame-authors")
             .debug_selector(|| "blame-authors".into())
             .occlude()
-            .w(px(340.))
+            .w(w)
             .p(px(10.))
             .flex()
             .flex_col()
@@ -1451,7 +1473,7 @@ impl EditorPanel {
                     )
             }));
         Some(
-            gpui::deferred(gpui::anchored().position(card.at).snap_to_window_with_margin(px(8.)).child(body))
+            gpui::deferred(gpui::anchored().position(at).snap_to_window_with_margin(px(8.)).child(body))
                 .with_priority(2)
                 .into_any_element(),
         )
@@ -1896,5 +1918,18 @@ mod tests {
         let names: Vec<String> = declarations(kotlin, "kotlin").into_iter().map(|d| d.name).collect();
         assert_eq!(names, ["Cart", "total", "Registry"]);
         assert!(declarations("x", "yaml").is_empty());
+    }
+
+    #[test]
+    fn a_card_shrinks_to_a_narrow_editor_but_not_below_its_floor() {
+        let editor = |w: f32| Bounds::new(point(px(100.), px(0.)), size(px(w), px(800.)));
+        let at = point(px(180.), px(50.));
+        assert_eq!(fit_card_in(at, 420., editor(1000.)), (at, px(420.)), "room enough: as asked");
+        let (spot, w) = fit_card_in(at, 420., editor(400.));
+        assert_eq!(w, px(384.), "narrower, 8px in from each side");
+        assert_eq!(spot.x, px(108.), "moved left to fit");
+        let (spot, w) = fit_card_in(at, 420., editor(170.));
+        assert_eq!(w, px(CARD_MIN_W), "a very narrow editor: the floor, over the panel beside");
+        assert_eq!(spot.x, px(108.), "from the editor's left edge");
     }
 }

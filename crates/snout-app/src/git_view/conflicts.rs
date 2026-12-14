@@ -17,7 +17,7 @@ use snout_core::{Chunk, ConflictFile, Merged, Operation, Pick, Side};
 
 use super::{DIFF_ROW, GitView, cell};
 use crate::components::{Button, IconName, Tone};
-use crate::look::{self, MONO, MONO_SIZE};
+use crate::look::{self, MONO_SIZE};
 use crate::model::Action;
 use crate::theme::{Palette, mix, palette};
 
@@ -946,8 +946,9 @@ impl GitView {
         })
         .track_scroll(scroll)
         .flex_1()
-        .font_family(MONO)
+        .font_family(look::mono_font(cx))
         .text_size(px(MONO_SIZE));
+        let list = crate::components::scrolled(LIST, list, scroll);
         let heading = |text: &str, color: Hsla| {
             div()
                 .flex_1()

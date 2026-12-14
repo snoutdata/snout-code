@@ -11,8 +11,8 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, AnyView, App, AppContext as _, BorderStyle, Bounds, ClickEvent, Context, Div, Entity, FocusHandle,
     Hsla, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _,
-    PathBuilder, Pixels, Point, Render, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
-    canvas, div, point, px, quad, uniform_list,
+    PathBuilder, Pixels, Point, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas,
+    div, point, px, quad, uniform_list,
 };
 use gpui_component::input::{InputEvent, InputState, Textarea, TextareaState};
 use gpui_component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
@@ -29,8 +29,8 @@ use snout_core::{
 
 use crate::art::{drawing, glyph};
 use crate::components::{
-    Column, RowState, TableColumns, file_label, path_text, state_pill, state_pills, table, table_header, table_row,
-    tight_state_pills,
+    Column, RowState, TableColumns, file_label, path_text, scrolled, state_pill, state_pills, table, table_header,
+    table_row, tight_state_pills,
 };
 use crate::look::{self, BODY, MONO, MONO_SIZE, Trigger, pane, separator, title, weak};
 use crate::model::{Action, Model, ModelEvent, SortColumn, StartPoint};
@@ -1568,7 +1568,7 @@ impl GitView {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scrollbar()
-                    .font_family(MONO)
+                    .font_family(look::mono_font(cx))
                     .text_size(px(MONO_SIZE))
                     .children(m.output.iter().map(|l| {
                         div().text_color(if l.error { p.error } else { p.fg }).child(look::text(l.text.clone()))
@@ -1616,6 +1616,7 @@ impl GitView {
                 self.journal_scroll.scroll_to_item(k, gpui::ScrollStrategy::Center);
             }
         }
+        let mono = look::mono_font(cx);
         let list = uniform_list("journal", rows.len(), move |range, _, _| {
             range
                 .map(|k| {
@@ -1695,7 +1696,7 @@ impl GitView {
                             crate::components::dim(c.author.clone(), &p).into_any_element(),
                             crate::components::dim(c.date.clone(), &p).into_any_element(),
                             div()
-                                .font_family(MONO)
+                                .font_family(mono.clone())
                                 .text_size(px(MONO_SIZE - 1.))
                                 .text_color(p.fg_dim)
                                 .child(c.short_id.clone())
@@ -1933,7 +1934,7 @@ impl GitView {
                     m.log.iter().find(|c| &c.id == parent).map(|c| c.summary.clone()).unwrap_or_default().into();
                 div()
                     .id(("parent", i))
-                    .font_family(MONO)
+                    .font_family(look::mono_font(cx))
                     .text_size(px(MONO_SIZE))
                     .text_color(if p.dark { p.accent } else { p.fg })
                     .cursor_pointer()
@@ -2002,7 +2003,7 @@ impl GitView {
                                             .flex_1()
                                             .min_w_0()
                                             .truncate()
-                                            .font_family(MONO)
+                                            .font_family(look::mono_font(cx))
                                             .text_size(px(look::SMALL))
                                             .child(look::text(d.id.clone())),
                                     )
@@ -2129,7 +2130,7 @@ impl GitView {
                                 .bg(p.card)
                                 .border_1()
                                 .border_color(p.border)
-                                .font_family(crate::look::MONO)
+                                .font_family(look::mono_font(cx))
                                 .text_size(px(12.))
                                 .child(look::text(said)),
                         )
@@ -2453,7 +2454,7 @@ fn diff_body(
     })
     .track_scroll(scroll)
     .flex_1()
-    .font_family(MONO)
+    .font_family(look::mono_font(cx))
     .text_size(px(MONO_SIZE));
     div()
         .flex_1()
@@ -2476,20 +2477,6 @@ fn diff_body(
         })
         .child(scrolled(id, list, scroll))
         .into_any_element()
-}
-
-/// A long list with its scrollbar: a `uniform_list` cannot take `overflow_y_scrollbar`.
-/// Its own `id`, as every bar made here shares one call site.
-fn scrolled(id: &str, list: impl IntoElement, scroll: &gpui::UniformListScrollHandle) -> Stateful<Div> {
-    div()
-        .id(SharedString::from(format!("{id}-scroll")))
-        .relative()
-        .flex_1()
-        .min_h_0()
-        .flex()
-        .flex_col()
-        .child(list)
-        .vertical_scrollbar(scroll)
 }
 
 /// A line-number gutter (one column per entry in `numbers`), a marker and the text.

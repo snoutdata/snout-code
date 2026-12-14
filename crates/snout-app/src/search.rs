@@ -258,6 +258,8 @@ pub struct SearchView {
     /// The field has been given the keyboard (on the first frame).
     focused: bool,
     focus: FocusHandle,
+    /// The list's scroll, for its scrollbar.
+    scroll: gpui::UniformListScrollHandle,
 }
 
 impl EventEmitter<SearchEvent> for SearchView {}
@@ -324,6 +326,7 @@ impl SearchView {
             _search: None,
             focused: false,
             focus: cx.focus_handle(),
+            scroll: gpui::UniformListScrollHandle::new(),
         };
         this.update(cx);
         this
@@ -541,6 +544,7 @@ impl Render for SearchView {
                 .child(look::field(&self.input, false, None, &p))
                 .child(div().px(px(4.)).text_size(px(12.)).text_color(p.weak()).child(crate::look::text(hint)));
         }
+        let mono = look::mono_font(cx);
         let list = uniform_list("search-items", count, move |range, _, _| {
             range
                 .map(|i| {
@@ -600,7 +604,7 @@ impl Render for SearchView {
                                     .min_w_0()
                                     .overflow_hidden()
                                     .whitespace_nowrap()
-                                    .font_family(look::MONO)
+                                    .font_family(mono.clone())
                                     .text_color(p.fg_dim)
                                     .child(detail),
                             )
@@ -614,7 +618,9 @@ impl Render for SearchView {
                 })
                 .collect()
         })
+        .track_scroll(&self.scroll)
         .flex_1();
+        let list = crate::components::scrolled("search-items", list, &self.scroll);
         div()
             .id("search")
             .key_context("SearchBox")

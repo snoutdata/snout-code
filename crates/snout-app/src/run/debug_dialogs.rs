@@ -397,7 +397,7 @@ impl Render for EvaluateDialog {
                         .gap(px(8.))
                         .child(
                             div()
-                                .font_family(look::MONO)
+                                .font_family(look::mono_font(cx))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(p.fg)
                                 .child(crate::look::text(v.value.clone())),
@@ -443,7 +443,7 @@ impl Render for EvaluateDialog {
             ))
             .child(
                 components::dialog_body()
-                    .child(look::field(&self.input, false, None, &p).font_family(look::MONO))
+                    .child(look::field(&self.input, false, None, &p).font_family(look::mono_font(cx)))
                     .child(result),
             )
             .child(components::dialog_footer(

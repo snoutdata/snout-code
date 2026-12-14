@@ -18,6 +18,8 @@ use crate::theme::{mix, palette};
 pub struct ProcessesWindow {
     pub processes: Entity<Processes>,
     focus: FocusHandle,
+    /// The list's scroll, for its scrollbar.
+    scroll: gpui::UniformListScrollHandle,
     /// The width last laid out at: a narrow window keeps fewer columns.
     width: f32,
 }
@@ -25,7 +27,7 @@ pub struct ProcessesWindow {
 impl ProcessesWindow {
     pub fn new(processes: Entity<Processes>, cx: &mut Context<Self>) -> Self {
         cx.observe(&processes, |_, _, cx| cx.notify()).detach();
-        Self { processes, focus: cx.focus_handle(), width: f32::MAX }
+        Self { processes, focus: cx.focus_handle(), scroll: gpui::UniformListScrollHandle::new(), width: f32::MAX }
     }
 
     /// Note the window's width, and redraw when it crosses a width that changes the columns.
@@ -292,10 +294,12 @@ impl Render for ProcessesWindow {
                 })
                 .collect()
         })
+        .track_scroll(&self.scroll)
         .flex_1()
         .min_h_0()
         .px(px(4.))
         .py(px(3.));
+        let list = crate::components::scrolled("processes-rows", list, &self.scroll);
         let summary = t!("processes-summary", count = count, memory = bytes(memory), cpu = format!("{cpu:.0}"));
         let foot = div()
             .flex_none()

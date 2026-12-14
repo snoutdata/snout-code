@@ -497,6 +497,7 @@ impl ProjectStructureView {
         })
         .track_scroll(&self.module_scroll)
         .flex_1();
+        let list = crate::components::scrolled("structure-modules", list, &self.module_scroll);
         let detail = self.module_detail(&s, cx);
         div()
             .pt(px(8.))
@@ -1033,14 +1034,14 @@ impl ProjectStructureView {
             let s2 = s.clone();
             let (mid, scope) = (m.id.clone(), self.scope);
             let count = rows.len();
-            uniform_list("structure-deps", count, move |range, _, cx| {
+            let list = uniform_list("structure-deps", count, move |range, _, cx| {
                 let Some(m) = s2.module(&mid) else { return Vec::new() };
                 let Some(graph) = m.graph(scope) else { return Vec::new() };
                 range.map(|i| dep_row(i, &rows[i], graph, &brought, &catalog, &s2, m, &view, cx)).collect()
             })
             .track_scroll(&self.dep_scroll)
-            .flex_1()
-            .into_any_element()
+            .flex_1();
+            crate::components::scrolled("structure-deps", list, &self.dep_scroll).into_any_element()
         };
         div()
             .flex()

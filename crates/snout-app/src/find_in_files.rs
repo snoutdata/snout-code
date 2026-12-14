@@ -527,6 +527,8 @@ pub struct FindInFiles {
     pub note: Option<String>,
     focused: bool,
     focus: FocusHandle,
+    /// The list's scroll, for its scrollbar.
+    scroll: gpui::UniformListScrollHandle,
 }
 
 impl EventEmitter<FindEvent> for FindInFiles {}
@@ -620,6 +622,7 @@ impl FindInFiles {
             note: None,
             focused: false,
             focus: cx.focus_handle(),
+            scroll: gpui::UniformListScrollHandle::new(),
         }
     }
 
@@ -1121,6 +1124,7 @@ impl Render for FindInFiles {
         let found = self.found.clone();
         let selected = self.selected;
         let list_view = view.clone();
+        let mono = look::mono_font(cx);
         let list = uniform_list("fif-rows", rows.len(), move |range, _, _| {
             range
                 .map(|i| {
@@ -1217,7 +1221,7 @@ impl Render for FindInFiles {
                                         .min_w_0()
                                         .overflow_hidden()
                                         .whitespace_nowrap()
-                                        .font_family(look::MONO)
+                                        .font_family(mono.clone())
                                         .text_size(px(12.5))
                                         .when(replacing && !on, |d| d.text_color(p.fg_dim))
                                         .child(text),
@@ -1234,8 +1238,10 @@ impl Render for FindInFiles {
                 })
                 .collect()
         })
+        .track_scroll(&self.scroll)
         .flex_1()
         .px(px(4.));
+        let list = crate::components::scrolled("fif-rows", list, &self.scroll);
 
         // The preview of the selected row.
         let lines = self.preview_lines();
@@ -1251,7 +1257,7 @@ impl Render for FindInFiles {
             .border_color(p.border)
             .bg(p.panel)
             .overflow_y_scroll()
-            .font_family(look::MONO)
+            .font_family(look::mono_font(cx))
             .text_size(px(12.))
             .children(lines.into_iter().map(|l| {
                 let (bg, sign_ink) = match l.sign {

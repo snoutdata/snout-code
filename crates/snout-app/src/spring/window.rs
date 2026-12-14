@@ -258,6 +258,9 @@ pub struct SpringWindow {
     closed: HashSet<String>,
     menu: Option<Menu>,
     focus: FocusHandle,
+    /// The beans' and the endpoints' scroll, for their scrollbars.
+    bean_scroll: gpui::UniformListScrollHandle,
+    endpoint_scroll: gpui::UniformListScrollHandle,
 }
 
 impl SpringWindow {
@@ -293,6 +296,8 @@ impl SpringWindow {
             closed: HashSet::new(),
             menu: None,
             focus: cx.focus_handle(),
+            bean_scroll: gpui::UniformListScrollHandle::new(),
+            endpoint_scroll: gpui::UniformListScrollHandle::new(),
         }
     }
 
@@ -553,7 +558,7 @@ impl SpringWindow {
             let this = cx.entity();
             let count = rows.len();
             let leaf = green(&p);
-            uniform_list("spring-beans", count, move |range, _, _| {
+            let list = uniform_list("spring-beans", count, move |range, _, _| {
                 range
                     .map(|i| {
                         let row = rows[i].clone();
@@ -628,10 +633,11 @@ impl SpringWindow {
                     })
                     .collect()
             })
+            .track_scroll(&self.bean_scroll)
             .flex_1()
             .min_h_0()
-            .px(px(4.))
-            .into_any_element()
+            .px(px(4.));
+            crate::components::scrolled("spring-beans", list, &self.bean_scroll).into_any_element()
         };
         div()
             .size_full()
@@ -734,7 +740,8 @@ impl SpringWindow {
             let this = cx.entity();
             let count = rows.len();
             let leaf = green(&p);
-            uniform_list("spring-endpoints", count, move |range, _, _| {
+            let mono = crate::look::mono_font(cx);
+            let list = uniform_list("spring-endpoints", count, move |range, _, _| {
                 range
                     .map(|i| {
                         let e = rows[i].clone();
@@ -775,7 +782,7 @@ impl SpringWindow {
                                     .min_w_0()
                                     .overflow_hidden()
                                     .text_ellipsis()
-                                    .font_family(crate::look::MONO)
+                                    .font_family(mono.clone())
                                     .text_size(px(12.))
                                     .child(e.path.clone()),
                             )
@@ -824,10 +831,11 @@ impl SpringWindow {
                     })
                     .collect()
             })
+            .track_scroll(&self.endpoint_scroll)
             .flex_1()
             .min_h_0()
-            .px(px(4.))
-            .into_any_element()
+            .px(px(4.));
+            crate::components::scrolled("spring-endpoints", list, &self.endpoint_scroll).into_any_element()
         };
         div()
             .size_full()

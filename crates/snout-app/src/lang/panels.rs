@@ -38,10 +38,17 @@ fn short(uri: &Uri, root: Option<&Path>) -> String {
     }
 }
 
-fn rows_view(id: &'static str, rows: Vec<Row>, hub: Entity<LangHub>, cx: &mut gpui::App) -> impl IntoElement {
+fn rows_view(
+    id: &'static str,
+    rows: Vec<Row>,
+    hub: Entity<LangHub>,
+    scroll: &gpui::UniformListScrollHandle,
+    cx: &mut gpui::App,
+) -> impl IntoElement {
     let p = palette(cx);
     let count = rows.len();
-    uniform_list(id, count, move |range, _, _| {
+    let mono = look::mono_font(cx);
+    let list = uniform_list(id, count, move |range, _, _| {
         range
             .map(|i| {
                 let row = rows[i].clone();
@@ -77,7 +84,7 @@ fn rows_view(id: &'static str, rows: Vec<Row>, hub: Entity<LangHub>, cx: &mut gp
                         .text_ellipsis()
                         .whitespace_nowrap()
                         .text_color(p.fg)
-                        .when(row.severity.is_none(), |d| d.font_family(look::MONO))
+                        .when(row.severity.is_none(), |d| d.font_family(mono.clone()))
                         .child(row.text.clone()),
                 )
                 .child(
@@ -99,8 +106,10 @@ fn rows_view(id: &'static str, rows: Vec<Row>, hub: Entity<LangHub>, cx: &mut gp
             })
             .collect()
     })
+    .track_scroll(scroll)
     .flex_1()
-    .px(px(4.))
+    .px(px(4.));
+    crate::components::scrolled(id, list, scroll)
 }
 
 pub use super::problems::{ProblemsEvent, ProblemsPanel};
@@ -111,6 +120,8 @@ pub struct ReferencesPanel {
     title: SharedString,
     rows: Vec<Row>,
     focus: FocusHandle,
+    /// The list's scroll, for its scrollbar.
+    scroll: gpui::UniformListScrollHandle,
 }
 
 impl ReferencesPanel {
@@ -120,6 +131,7 @@ impl ReferencesPanel {
             title: crate::keymap::shown(ts!("editor-find-references-f12-lists-them-here")).into(),
             rows: Vec::new(),
             focus: cx.focus_handle(),
+            scroll: gpui::UniformListScrollHandle::new(),
         }
     }
 
@@ -227,6 +239,6 @@ impl Render for ReferencesPanel {
                 .whitespace_nowrap()
                 .child(crate::look::text(self.title.clone())),
         )
-        .child(rows_view("reference", self.rows.clone(), self.hub.clone(), cx))
+        .child(rows_view("reference", self.rows.clone(), self.hub.clone(), &self.scroll, cx))
     }
 }
