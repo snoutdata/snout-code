@@ -454,6 +454,7 @@ impl SearchView {
         }
         let n = self.items.len() as isize;
         self.selected = (self.selected as isize + by).rem_euclid(n) as usize;
+        self.scroll.scroll_to_item(self.selected, gpui::ScrollStrategy::Top);
         cx.notify();
     }
 
@@ -568,7 +569,7 @@ impl Render for SearchView {
                         .gap(px(8.))
                         .rounded(px(6.))
                         .cursor_pointer()
-                        .when(i == selected, |d| d.bg(p.row_selected()))
+                        .when(i == selected, |d| d.bg(p.row_selected()).debug_selector(|| "search-selected".into()))
                         .when_some(item.symbol, |d, (kind, visibility)| {
                             d.pl(px(8. + 16. * item.depth as f32))
                                 .child(crate::lang::symbols::badge(kind, &p))

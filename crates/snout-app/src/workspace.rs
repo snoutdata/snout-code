@@ -1607,6 +1607,13 @@ impl Workspace {
     /// Search Everywhere: the files of the project, and the symbols of its Java server
     /// when one runs, in one box.
     pub fn search_everywhere(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.model.read(cx).project_root().is_none() {
+            self.model.update(cx, |m, cx| {
+                m.message = ts!("title-open-a-project-to-search-it").into();
+                cx.notify();
+            });
+            return;
+        }
         self.open_search(Mode::GoToFile, window, cx);
         let source = self.workspace_symbols(cx);
         if let (Some(view), Some(source)) = (self.search.clone(), source) {
