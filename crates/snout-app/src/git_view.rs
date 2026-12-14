@@ -11,8 +11,8 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, AnyView, App, AppContext as _, BorderStyle, Bounds, ClickEvent, Context, Div, Entity, FocusHandle,
     Hsla, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _,
-    PathBuilder, Pixels, Point, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas,
-    div, point, px, quad, uniform_list,
+    PathBuilder, Pixels, Point, Render, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
+    canvas, div, point, px, quad, uniform_list,
 };
 use gpui_component::input::{InputEvent, InputState, Textarea, TextareaState};
 use gpui_component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
@@ -224,6 +224,9 @@ pub struct GitView {
     journal_focus: FocusHandle,
     /// Which of them has it, as of this frame: files, commit files, Journal.
     focused: (bool, bool, bool),
+    /// The files' and the commit's files' scroll, for their scrollbars.
+    files_scroll: gpui::UniformListScrollHandle,
+    commit_files_scroll: gpui::UniformListScrollHandle,
     /// The Journal's scroll, and the commit last brought into sight (from an editor's
     /// annotations, say).
     journal_scroll: gpui::UniformListScrollHandle,
@@ -353,6 +356,8 @@ impl GitView {
             commit_focus: cx.focus_handle(),
             journal_focus: cx.focus_handle(),
             focused: (false, false, false),
+            files_scroll: gpui::UniformListScrollHandle::new(),
+            commit_files_scroll: gpui::UniformListScrollHandle::new(),
             journal_scroll: gpui::UniformListScrollHandle::new(),
             journal_shown: None,
             diff_scroll: gpui::UniformListScrollHandle::new(),
@@ -1276,9 +1281,10 @@ impl GitView {
                     })
                     .collect()
             })
+            .track_scroll(&self.files_scroll)
             .flex_1();
             let focus = self.files_focus.clone();
-            table(header, list)
+            table(header, scrolled("files", list, &self.files_scroll))
                 .track_focus(&self.files_focus)
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| focus.focus(window, cx))
                 .on_mouse_down(MouseButton::Right, {
@@ -1752,10 +1758,13 @@ impl GitView {
         .track_scroll(&self.journal_scroll)
         .flex_1();
         let focus = self.journal_focus.clone();
-        table(table_header("journal-head", &self.journal_columns, None, None, cx), list)
-            .track_focus(&self.journal_focus)
-            .on_any_mouse_down(move |_, window, cx| focus.focus(window, cx))
-            .into_any_element()
+        table(
+            table_header("journal-head", &self.journal_columns, None, None, cx),
+            scrolled("journal", list, &self.journal_scroll),
+        )
+        .track_focus(&self.journal_focus)
+        .on_any_mouse_down(move |_, window, cx| focus.focus(window, cx))
+        .into_any_element()
     }
 
     // ----- Commit view -------------------------------------------------------------------
@@ -1863,15 +1872,19 @@ impl GitView {
                     .collect()
             }
         })
+        .track_scroll(&self.commit_files_scroll)
         .flex_1();
         let files_body = if d.files.is_empty() {
             look::art_note(snout_core::art::clean(), "", ts!("git-this-commit-changes-no-files"), cx)
         } else {
             let focus = self.commit_focus.clone();
-            table(table_header("commit-files-head", &self.commit_columns, None, None, cx), list)
-                .track_focus(&self.commit_focus)
-                .on_any_mouse_down(move |_, window, cx| focus.focus(window, cx))
-                .into_any_element()
+            table(
+                table_header("commit-files-head", &self.commit_columns, None, None, cx),
+                scrolled("commit-files", list, &self.commit_files_scroll),
+            )
+            .track_focus(&self.commit_focus)
+            .on_any_mouse_down(move |_, window, cx| focus.focus(window, cx))
+            .into_any_element()
         };
         let show_commit_id = self.middle_w - self.details_width() >= 260.;
         let files = pane(&p)
@@ -2461,8 +2474,22 @@ fn diff_body(
                     .child(div().flex_1().child(right.to_owned())),
             )
         })
-        .child(list)
+        .child(scrolled(id, list, scroll))
         .into_any_element()
+}
+
+/// A long list with its scrollbar: a `uniform_list` cannot take `overflow_y_scrollbar`.
+/// Its own `id`, as every bar made here shares one call site.
+fn scrolled(id: &str, list: impl IntoElement, scroll: &gpui::UniformListScrollHandle) -> Stateful<Div> {
+    div()
+        .id(SharedString::from(format!("{id}-scroll")))
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(list)
+        .vertical_scrollbar(scroll)
 }
 
 /// A line-number gutter (one column per entry in `numbers`), a marker and the text.
