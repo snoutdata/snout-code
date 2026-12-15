@@ -75,6 +75,7 @@ impl EditorPanel {
             typed: std::cell::Cell::new(false),
             config: crate::spring::is_config_file(&path),
             hovers: Default::default(),
+            menu: Default::default(),
         });
         providers::install(&link, &self.state, cx);
         self.lang = Some(link);
@@ -111,6 +112,15 @@ impl EditorPanel {
             self.ask_signature(cx);
         } else if change.1.contains(')') && self.signature.take().is_some() {
             cx.notify();
+        }
+    }
+
+    /// Tab takes the completion picked in the menu, as Enter does; otherwise it indents.
+    pub(super) fn tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.read(cx).completion_menu_state().open {
+            window.dispatch_action(Box::new(gpui_component::input::Enter { secondary: false, shift: false }), cx);
+        } else {
+            window.dispatch_action(Box::new(gpui_component::input::IndentInline), cx);
         }
     }
 
@@ -743,6 +753,7 @@ impl EditorPanel {
                 typed: std::cell::Cell::new(false),
                 config: false,
                 hovers: Default::default(),
+                menu: Default::default(),
             });
             providers::install(&link, &self.state, cx);
             self.lang = Some(link);

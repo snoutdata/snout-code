@@ -86,6 +86,7 @@ actions!(
         Inline,
         FormatSelection,
         ShowContextActions,
+        TabAcceptsCompletion,
         ApplyTopFix,
         AnnotateWithGitBlame,
         GoToDeclaration,
@@ -1844,6 +1845,7 @@ impl Render for EditorPanel {
             .on_action(cx.listener(|this, _: &MoveLineDown, w, cx| this.move_lines(false, w, cx)))
             .on_action(cx.listener(|this, _: &ToggleSoftWrap, w, cx| this.toggle_soft_wrap(w, cx)))
             .on_action(cx.listener(|this, _: &ShowContextActions, w, cx| this.show_context_actions(w, cx)))
+            .on_action(cx.listener(|this, _: &TabAcceptsCompletion, w, cx| this.tab(w, cx)))
             .on_action(cx.listener(|this, _: &ApplyTopFix, w, cx| this.apply_top_fix(w, cx)))
             .on_action(cx.listener(|this, _: &AnnotateWithGitBlame, _, cx| this.toggle_blame(cx)))
             .on_action(cx.listener(|this, _: &GoToDeclaration, w, cx| this.go_to_declaration(None, w, cx)))
