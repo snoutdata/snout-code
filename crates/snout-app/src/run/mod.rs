@@ -1284,7 +1284,25 @@ impl Runs {
         }
         self.sessions.push(session);
         self.selected.insert(place, id);
-        if state == EngineState::Ready {
+        // With autosave on, the run gets the files as typed: it starts once they are written.
+        let saving = self.model.read(cx).settings.auto_save == crate::settings::AutoSave::OnFocusChange;
+        if saving {
+            let ready = state == EngineState::Ready;
+            cx.spawn(async move |this, cx| {
+                let saves = cx.update(crate::workspace::autosave_all);
+                for save in saves {
+                    save.await;
+                }
+                if ready {
+                    let _ = this.update(cx, |this, cx| {
+                        if this.session(id).is_some_and(|s| s.ended.is_none()) {
+                            this.dispatch(id, cx);
+                        }
+                    });
+                }
+            })
+            .detach();
+        } else if state == EngineState::Ready {
             self.dispatch(id, cx);
         }
         self.tick(cx);

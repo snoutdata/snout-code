@@ -15,8 +15,8 @@ use std::time::{Duration, Instant, SystemTime};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Global, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Task, Window, actions, div, px,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    actions, div, px,
 };
 use gpui::{Bounds, Hsla, Pixels, canvas, point, size};
 use gpui_component::dock::{PanelInfo, PanelState};
@@ -1201,6 +1201,45 @@ impl EditorPanel {
         self.save_making_folder(false, cx)
     }
 
+    /// Whether autosave may write this tab: unsaved, a file on disk, and nothing for the user
+    /// to settle first (a conflict with the disk, an agent's changes under review or playing out).
+    pub fn may_autosave(&self) -> bool {
+        self.dirty
+            && self.untitled.is_none()
+            && !self.deleted
+            && self.class_file.is_none()
+            && !self.loading
+            && !self.checking
+            && !self.conflict
+            && self.review.is_none()
+            && self.queue.is_empty()
+            && !(self.claude_base.is_some() && !self.claude_hunks.is_empty())
+            && self.live.is_none()
+            && !self.claude_hold.is_some_and(|t| t.elapsed() < claude::HOLD)
+            && !self.path.as_os_str().is_empty()
+    }
+
+    /// Save on its own (Settings ▸ Editor ▸ Saving): only what [`Self::may_autosave`] allows,
+    /// and only while the file on disk is still the one read, so a change made elsewhere is
+    /// left for the conflict bar, never written over. The task ends once it is written.
+    pub fn autosave(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        if !self.may_autosave() {
+            return Task::ready(());
+        }
+        let (host, path, known) = (crate::host::host(cx), self.path.clone(), self.disk);
+        let look = cx.background_executor().spawn(async move { disk_stamp(&*host, &path) });
+        let path = self.path.clone();
+        cx.spawn(async move |this, cx| {
+            let now = look.await;
+            let save = this.update(cx, |this, cx| {
+                (this.path == path && now == known && this.may_autosave()).then(|| this.save(cx))
+            });
+            if let Ok(Some(save)) = save {
+                save.await;
+            }
+        })
+    }
+
     /// [`Self::save`], making the file's folder first when `make_folder` (a new file).
     pub fn save_making_folder(&mut self, make_folder: bool, cx: &mut Context<Self>) -> Task<bool> {
         if self.class_file.is_some() || self.loading {
@@ -2100,7 +2139,11 @@ pub fn confirm_close(
                         })
                         .detach();
                 }
-                SaveAnswer::DontSave => then(window, cx),
+                SaveAnswer::DontSave => {
+                    // Dropped, so leaving the tab does not autosave it.
+                    editor.update(cx, |e, cx| e.discard(cx));
+                    then(window, cx)
+                }
             });
         })
         .detach();

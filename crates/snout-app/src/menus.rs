@@ -121,6 +121,7 @@ actions!(
         ConnectSsh,
         CloseRemote,
         ToggleParamHints,
+        ToggleAutoSave,
         ShowStructure,
         FileStructure,
         TypeHierarchy,
@@ -285,6 +286,7 @@ fn fixed_commands() -> Vec<(String, Box<dyn gpui::Action>)> {
         (t!("cmd-toggle-soft-wrap"), Box::new(e::ToggleSoftWrap)),
         (t!("cmd-markdown-preview"), Box::new(e::ToggleMarkdownPreview)),
         (t!("cmd-toggle-parameter-name-hints"), Box::new(ToggleParamHints)),
+        (t!("cmd-toggle-auto-save"), Box::new(ToggleAutoSave)),
         (t!("cmd-go-to-definition"), Box::new(i::GoToDefinition)),
         (t!("cmd-go-to-declaration-or-usages"), Box::new(e::GoToDeclaration)),
         (t!("cmd-go-to-implementations"), Box::new(e::GoToImplementations)),
@@ -568,6 +570,10 @@ pub fn bar(
                 MenuItem::action(t!("cmd-command-palette"), CommandPalette),
                 MenuItem::separator(),
                 MenuItem::action(t!("cmd-save"), crate::editor::Save),
+                check(
+                    MenuItem::action(t!("cmd-auto-save"), ToggleAutoSave),
+                    s.auto_save == crate::settings::AutoSave::OnFocusChange,
+                ),
                 MenuItem::action(t!("cmd-reload-all-from-disk"), ReloadFromDisk),
                 MenuItem::action(t!("cmd-close-tab"), CloseTab),
                 MenuItem::action(t!("cmd-reopen-closed-tab"), ReopenClosedTab),
@@ -804,6 +810,7 @@ pub type MenuState = (
     bool,
     bool,
     bool,
+    bool,
     ThemeChoice,
     Vec<std::path::PathBuf>,
     Vec<crate::remote::RemoteProject>,
@@ -821,6 +828,7 @@ pub fn checks(
         s.side_by_side,
         s.compact,
         s.param_hints,
+        s.auto_save == crate::settings::AutoSave::OnFocusChange,
         s.theme,
         recent.to_vec(),
         remote.to_vec(),
@@ -830,7 +838,7 @@ pub fn checks(
 
 /// Whether `a` and `b` differ in the recent files and nothing else.
 pub fn differ_in_files_only(a: &MenuState, b: &MenuState) -> bool {
-    let (a0, a1, a2, a3, a4, a5, a6, a7) = a;
-    let (b0, b1, b2, b3, b4, b5, b6, b7) = b;
-    (a0, a1, a2, a3, a4, a5, a6) == (b0, b1, b2, b3, b4, b5, b6) && a7 != b7
+    let (a0, a1, a2, a3, a4, a5, a6, a7, a8) = a;
+    let (b0, b1, b2, b3, b4, b5, b6, b7, b8) = b;
+    (a0, a1, a2, a3, a4, a5, a6, a7) == (b0, b1, b2, b3, b4, b5, b6, b7) && a8 != b8
 }

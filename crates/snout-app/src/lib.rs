@@ -71,6 +71,8 @@ pub mod wsl;
 #[cfg(test)]
 mod angular_tests;
 #[cfg(test)]
+mod autosave_tests;
+#[cfg(test)]
 mod blame_tests;
 #[cfg(test)]
 mod code_tests;

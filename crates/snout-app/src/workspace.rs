@@ -605,6 +605,9 @@ impl Workspace {
                 } else {
                     this.menu_pending = None;
                     this._menu_later = None;
+                    // Leaving the window saves every tab (Settings ▸ Editor ▸ Saving).
+                    let editors = this.editors(cx);
+                    this.autosave(&editors, cx);
                 }
                 if window.is_window_active() && this.model.read(cx).job.is_none() {
                     this.model.update(cx, |m, cx| {
@@ -1207,6 +1210,12 @@ impl Workspace {
     /// The editor in front changed: the status bar, the file tree and the Cypress window
     /// follow it.
     pub fn set_active_editor(&mut self, editor: Option<&Entity<EditorPanel>>, cx: &mut Context<Self>) {
+        // Leaving a tab saves it (Settings ▸ Editor ▸ Saving).
+        if let Some(left) = self.status.read(cx).editor()
+            && editor != Some(&left)
+        {
+            self.autosave(&[left], cx);
+        }
         self.status.update(cx, |s, cx| s.set_editor(editor, cx));
         self.structure.update(cx, |s, cx| s.follow(editor, cx));
         let path = editor.map(|e| e.read(cx).path.clone());
@@ -1221,6 +1230,21 @@ impl Workspace {
             let project = self.side.read(cx).project.clone();
             project.update(cx, |v, cx| v.reveal(&path, cx));
         }
+    }
+
+    /// Save `editors` on their own, when autosave is on.
+    fn autosave(&self, editors: &[Entity<EditorPanel>], cx: &mut Context<Self>) {
+        self.autosave_tasks(editors, cx).into_iter().for_each(Task::detach);
+    }
+
+    /// [`Self::autosave`], with the writes to wait for.
+    fn autosave_tasks(&self, editors: &[Entity<EditorPanel>], cx: &mut Context<Self>) -> Vec<Task<()>> {
+        if self.model.read(cx).settings.auto_save != crate::settings::AutoSave::OnFocusChange {
+            return Vec::new();
+        }
+        // A tab closed (its changes dropped) is not written.
+        let open = self.editors(cx);
+        editors.iter().filter(|e| open.contains(e)).map(|e| e.update(cx, |e, cx| e.autosave(cx))).collect()
     }
 
     /// The editor tab with the keyboard, or else the one the status bar follows.
@@ -1284,6 +1308,22 @@ impl Workspace {
     /// if it is closed).
     pub fn show_activity(&mut self, activity: Activity, window: &mut Window, cx: &mut Context<Self>) {
         self.remember_activity(activity, cx);
+        // A commit, a checkout or a pull there sees what was typed (Settings ▸ Editor ▸ Saving):
+        // once it is written, the status is read again so Changes lists it.
+        if activity == Activity::Git {
+            let editors = self.editors(cx);
+            let saves = self.autosave_tasks(&editors, cx);
+            if !saves.is_empty() {
+                let model = self.model.clone();
+                cx.spawn(async move |_, cx| {
+                    for save in saves {
+                        save.await;
+                    }
+                    model.update(cx, |m, cx| m.refresh(cx));
+                })
+                .detach();
+            }
+        }
         if activity != Activity::Git && !self.dock.read(cx).is_dock_open(DockPlacement::Left) {
             self.dock.update(cx, |d, cx| d.toggle_dock(DockPlacement::Left, window, cx));
         }
@@ -2713,6 +2753,11 @@ impl Render for Workspace {
                 next.param_hints = !next.param_hints;
                 this.apply_settings(next, w, cx);
             }))
+            .on_action(cx.listener(|this, _: &ToggleAutoSave, w, cx| {
+                let mut next = this.model.read(cx).settings.clone();
+                next.auto_save = next.auto_save.toggled();
+                this.apply_settings(next, w, cx);
+            }))
             .on_action(cx.listener(|this, _: &ClearRecent, _, cx| this.send(Action::ClearRecent, cx)))
             .on_action(
                 cx.listener(|this, a: &OpenInTerminalAt, _, cx| this.send(Action::OpenInTerminal(a.0.clone()), cx)),
@@ -3020,4 +3065,13 @@ pub fn app_actions(cx: &mut App) {
     cx.on_action(|_: &Issues, cx| cx.open_url(ISSUES_URL));
     cx.on_action(|_: &Website, cx| cx.open_url(WEBSITE_URL));
     crate::updates::app_actions(cx);
+}
+
+/// Save every tab on its own before a run, when autosave is on: the writes to wait for.
+pub fn autosave_all(cx: &mut App) -> Vec<Task<()>> {
+    let Some(ws) = cx.try_global::<quit::CurrentWorkspace>().and_then(|w| w.0.upgrade()) else { return Vec::new() };
+    ws.update(cx, |ws, cx| {
+        let editors = ws.editors(cx);
+        ws.autosave_tasks(&editors, cx)
+    })
 }

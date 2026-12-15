@@ -607,6 +607,7 @@ fn hook_command(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> (u16, Str
     assert_eq!(args[0], "--settings", "the console's `claude` gets the hooks as extra settings");
     let told = args.iter().position(|a| a == "--append-system-prompt").map(|i| args[i + 1].as_str());
     assert!(told.is_some_and(|t| t.contains("runTests")), "and is told to run tests in the Tests window: {args:?}");
+    assert!(told.is_some_and(|t| t.contains("Edit")), "and to change files with its edit tools: {args:?}");
     assert!(env.contains(&(super::hooks::PORT_ENV, port.to_string())));
     let settings: Value = serde_json::from_str(&std::fs::read_to_string(&args[1]).unwrap()).unwrap();
     let cmd = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str().unwrap().to_owned();
@@ -2690,6 +2691,45 @@ fn an_agent_finds_the_repositories_and_repairs_a_credential_helper(cx: &mut Test
         String::from_utf8_lossy(&out.stdout).trim(),
         format!("!{} auth git-credential", snout_core::credentials::shell_word(&bin.join(program)))
     );
+    let _ = std::fs::remove_dir_all(repo);
+    let _ = std::fs::remove_dir_all(lock_dir);
+}
+
+/// Typing in a file whose agent changes wait for review, then leaving its tab: autosave
+/// leaves it unsaved until the changes are reviewed.
+#[gpui::test]
+fn typing_over_unreviewed_agent_changes_is_not_autosaved(cx: &mut TestAppContext) {
+    let (repo, lock_dir, _model, ws, _client, cx) = connected("claude-autosave", cx);
+    let (port, cmd) = hook_command(&ws, cx);
+    let hello = repo.join("src/demo/Hello.java");
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.open_file(hello.clone(), None, false, w, cx)));
+    let editor = editor_of(&ws, &hello, cx).unwrap();
+    pump(cx, 300);
+    std::thread::sleep(Duration::from_millis(300));
+    run_hook(port, &cmd, json!({ "hook_event_name": "UserPromptSubmit", "session_id": "fake-session", "prompt": "x" }));
+    run_hook(port, &cmd, tool_hook("PreToolUse", "Edit", &hello));
+    std::fs::write(&hello, HELLO_V2).unwrap();
+    run_hook(port, &cmd, tool_hook("PostToolUse", "Edit", &hello));
+    pump_until(cx, "the change listed", |cx| settled(&ws, cx) && !listed(&ws, cx).is_empty());
+    pump_until(cx, "the tab has it", |cx| text_of(&editor, cx) == HELLO_V2);
+    pump_until(cx, "the marks", |cx| cx.update(|_, cx| !editor.read(cx).claude_hunks.is_empty()));
+    // A line of the user's own, at the end.
+    cx.update(|w, cx| {
+        editor.update(cx, |e, cx| {
+            e.state.update(cx, |s, cx| {
+                let end = s.text().len();
+                s.set_selected_range(end..end, cx);
+                s.insert("gibberish\n", w, cx)
+            })
+        })
+    });
+    pump(cx, 100);
+    assert!(cx.update(|_, cx| !editor.read(cx).may_autosave()), "the agent's changes wait for review");
+    // Another tab in front.
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.open_file(repo.join("README.md"), None, false, w, cx)));
+    pump(cx, 300);
+    assert!(cx.update(|_, cx| editor.read(cx).dirty), "still unsaved");
+    assert!(!std::fs::read_to_string(&hello).unwrap().contains("gibberish"), "not written before review");
     let _ = std::fs::remove_dir_all(repo);
     let _ = std::fs::remove_dir_all(lock_dir);
 }

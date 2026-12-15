@@ -142,6 +142,9 @@ pub struct Settings {
     /// How long the pointer rests before the hover shows, in milliseconds (0 to 3000).
     #[schemars(range(min = 0, max = 3000))]
     pub hover_delay_ms: u64,
+    /// When edited files save on their own: `on_focus_change` (on leaving their tab, or the
+    /// window) or `off`.
+    pub auto_save: AutoSave,
     /// The key held to click through to a declaration: `primary` (⌘ on the Mac, Ctrl on Linux
     /// and Windows) or `alt` (⌥). With either, ⌥⌘-click goes to the implementations.
     pub click_nav_modifier: NavModifier,
@@ -271,6 +274,27 @@ impl ShowHover {
     }
 }
 
+/// When edited files save on their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AutoSave {
+    /// Only when saved by hand.
+    Off,
+    /// On switching to another tab, or to another window.
+    #[default]
+    OnFocusChange,
+}
+
+impl AutoSave {
+    /// On for off, off for on (File ▸ Auto Save).
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Off => Self::OnFocusChange,
+            Self::OnFocusChange => Self::Off,
+        }
+    }
+}
+
 /// The key held to click through to a declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -354,6 +378,7 @@ impl Default for Settings {
             param_hints: true,
             show_hover: ShowHover::default(),
             hover_delay_ms: HOVER_DELAY_MS,
+            auto_save: AutoSave::default(),
             click_nav_modifier: NavModifier::default(),
             blame_author_hints: true,
             blame_current_line: false,
