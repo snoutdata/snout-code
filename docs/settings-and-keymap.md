@@ -145,6 +145,17 @@ and warnings differ in lightness as well as colour.
   implementations either way (`click_nav_modifier`: `primary` or `alt`). See
   [Java](java.md#go-to-a-definition).
 
+**Saving**
+
+- **Auto-save files**: on by default. An edited file saves when you switch to another
+  tab or leave the SnoutCode window, and every edited file saves when you open the Git view
+  (so a commit, checkout or pull sees it) or start a run, debug session or test (the run
+  starts once they are written). Clicking into the file tree, the terminal or an agent's
+  panel does not save. File ▸ Auto Save switches it too (`auto_save`: `on_focus_change` or
+  `off`). A file waits for you, unsaved, while an agent's changes in it wait for review, an
+  agent is writing to it, or it changed on disk (the bar asks which to keep). Untitled tabs
+  still ask where to save. This setting is yours only, not a project's.
+
 Both hover settings can be set for a project too (`show_hover`, `hover_delay_ms`; see
 [Your settings and the project's](#your-settings-and-the-projects)).
 

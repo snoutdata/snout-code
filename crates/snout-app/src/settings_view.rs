@@ -504,6 +504,7 @@ impl SettingsView {
         next.show_hover = d.show_hover;
         next.hover_delay_ms = d.hover_delay_ms;
         next.click_nav_modifier = d.click_nav_modifier;
+        next.auto_save = d.auto_save;
         next.fetch_minutes = d.fetch_minutes;
         next.blame_author_hints = d.blame_author_hints;
         next.blame_current_line = d.blame_current_line;
@@ -1525,6 +1526,30 @@ impl SettingsView {
                             .text_color(p.fg_dim)
                             .child(crate::look::text(ts!("settings-click-hint"))),
                     )
+                    // Only in your settings: a project does not change when files save.
+                    .when(self.scope == Scope::User, |b| {
+                        b.child(section(ts!("settings-section-saving"), &p))
+                            .child(check_line(
+                                look::checkbox(
+                                    "settings-auto-save",
+                                    ts!("settings-auto-save"),
+                                    d.auto_save == crate::settings::AutoSave::OnFocusChange,
+                                    true,
+                                    &p,
+                                )
+                                .debug_selector(|| "settings-auto-save".into())
+                                .on_click(
+                                    cx.listener(|this, _, _, cx| this.set(cx, |s| s.auto_save = s.auto_save.toggled())),
+                                ),
+                                None,
+                            ))
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(p.fg_dim)
+                                    .child(crate::look::text(ts!("settings-auto-save-note"))),
+                            )
+                    })
                     .child(section(ts!("settings-preview"), &p))
                     .child(editor_preview(&d, &p))
                     .into_any_element()

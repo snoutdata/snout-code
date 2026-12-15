@@ -134,6 +134,7 @@ pub fn for_action(name: &str) -> Option<Icon> {
         "UndoReplaceInFiles" => sf("arrow.uturn.backward.circle", L::Undo2),
         "CommandPalette" => sf("command", L::Command),
         "Save" => sf("square.and.arrow.down", L::Save),
+        "ToggleAutoSave" => sf("timer", L::Timer),
         "CloseTab" => sf("xmark", L::X),
         "ReopenClosedTab" => sf("arrow.uturn.backward", L::RotateCcw),
         "OpenInTerminal" => sf("terminal", L::SquareTerminal),
