@@ -190,6 +190,7 @@ fn mac_defaults() -> Vec<Binding> {
         ("cmd-alt-shift-f", Box::new(e::ExtractField), Some("EditorPanel")),
         ("cmd-alt-n", Box::new(e::Inline), Some("EditorPanel")),
         ("ctrl-space", Box::new(i::ShowCompletions), Some("EditorPanel > Input")),
+        ("tab", Box::new(e::TabAcceptsCompletion), Some("EditorPanel > Input")),
         // Show Context Actions: the fixes and actions at the caret. ⌥↩ as in IntelliJ, and ⌘.
         // (GPUI Kit's Quick Fix key) too; the menus show the last, ⌥↩. ⌥⇧↩ applies the best fix.
         ("cmd-.", Box::new(e::ShowContextActions), Some("EditorPanel > Input")),

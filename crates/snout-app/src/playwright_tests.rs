@@ -128,7 +128,7 @@ fn this_machines_node_is_found_when_it_has_one() {
 
 #[gpui::test]
 fn typescript_files_get_vtsls_and_no_java(cx: &mut gpui::TestAppContext) {
-    use crate::lang_tests::{TestWorkspace, caret_at, editor_of, pump_until};
+    use crate::lang_tests::{TestWorkspace, caret_at, editor_of, pump_until, text};
     use crate::model::Action;
     use crate::tests::{act, open, with_repo};
     if node::discover(&*snout_host::local()).is_empty() {
@@ -143,7 +143,12 @@ fn typescript_files_get_vtsls_and_no_java(cx: &mut gpui::TestAppContext) {
         "tsconfig.json",
         r#"{ "compilerOptions": { "strict": true, "target": "ES2022", "module": "ESNext" } }"#,
     );
-    write(&repo, "tests/cart.spec.ts", "export const count: number = 'three';\nconst label = 'cart';\n\n");
+    write(
+        &repo,
+        "tests/cart.spec.ts",
+        "export const count: number = 'three';\nconst locators = { confirm_button: 'a', console_menu: 'b', \
+         total_points_earned_field: 'c', total_points_redeemed_field: 'd' };\n// members\nconst label = 'cart';\n\n",
+    );
     cx.update(|cx| cx.set_global(crate::lang::hub::LangEnabled(true)));
     let (model, ws, cx) = open(cx, with_repo(&repo));
     cx.update(|_, cx| cx.set_global(TestWorkspace(ws.clone())));
@@ -185,6 +190,33 @@ fn typescript_files_get_vtsls_and_no_java(cx: &mut gpui::TestAppContext) {
     });
     assert!(completed, "completion offers toUpperCase");
     cx.simulate_keystrokes("escape");
+
+    // A member list after `.`, narrowed by what is typed, kept on a backspace, taken with Tab.
+    let menu = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|_, cx| {
+            let s = editor.read(cx).state.read(cx);
+            let m = s.completion_menu_state();
+            (m.open, m.items.iter().map(|i| i.label.to_string()).collect::<Vec<_>>())
+        })
+    };
+    caret_at(&editor, "// members", 0, 0, cx);
+    cx.simulate_input("locators.");
+    let members = pump_until(cx, 60, |cx| menu(cx).1.iter().any(|l| l == "console_menu"));
+    assert!(members, "`.` lists the members: {:?}", menu(cx));
+    cx.simulate_input("tot");
+    let narrowed = pump_until(cx, 60, |cx| {
+        menu(cx) == (true, vec!["total_points_earned_field".into(), "total_points_redeemed_field".into()])
+    });
+    assert!(narrowed, "`tot` keeps the two total_ members: {:?}", menu(cx));
+    cx.simulate_keystrokes("backspace");
+    let kept = pump_until(cx, 60, |cx| {
+        let (open, items) = menu(cx);
+        open && items.first().is_some_and(|l| l.starts_with("total_points_"))
+    });
+    assert!(kept, "a backspace narrows the menu again: {:?}", menu(cx));
+    cx.simulate_keystrokes("tab");
+    let taken = pump_until(cx, 10, |cx| text(&editor, cx).contains("locators.total_points_earned_field"));
+    assert!(taken, "Tab takes the completion: {}", text(&editor, cx));
 
     // Quick fixes from the Problems window go to the TypeScript server too.
     let uri = snout_lang::uri::from_path(&spec);
