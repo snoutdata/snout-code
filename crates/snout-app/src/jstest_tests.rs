@@ -647,6 +647,8 @@ fn a_cypress_run_stopped_by_hand_says_stopped(cx: &mut gpui::TestAppContext) {
     });
     assert!(waiting, "the run is waiting");
     assert!(!cx.update(|_, cx| tests.read(cx).stopped(cx)), "not stopped while it runs");
+    // Before its first test, the Tests window says what is starting.
+    assert_eq!(cx.update(|_, cx| tests.read(cx).running_title(cx)).as_deref(), Some("Cypress"));
     cx.update(|_, cx| tests.update(cx, |t, cx| t.stop(cx)));
     let ended =
         pump_until(cx, 30, |cx| cx.update(|_, cx| runs.read(cx).sessions.last().is_some_and(|s| s.ended.is_some())));
@@ -655,12 +657,48 @@ fn a_cypress_run_stopped_by_hand_says_stopped(cx: &mut gpui::TestAppContext) {
         let t = tests.read(cx);
         assert_eq!(t.run(cx).unwrap().counts().total, 0);
         assert!(t.stopped(cx), "a run stopped by hand is stopped, not passed");
+        assert_eq!(t.running_title(cx), None, "nothing is starting once it ended");
         assert!(!t.did_not_start(cx), "stopping it is not something going wrong");
         let s = runs.read(cx).sessions.last().unwrap();
         let host = snout_host::local();
         let answer = crate::claude_ide::capabilities::run::test_run_results(&*host, s, s.playwright.as_ref().unwrap());
         assert_eq!((answer["stopped"].clone(), answer["didNotStart"].clone()), (true.into(), false.into()), "{answer}");
     });
+    let _ = std::fs::remove_dir_all(repo);
+}
+
+/// A file run by an agent goes to that file's runner, not the suite picked in the Tests window.
+#[gpui::test]
+fn a_file_runs_with_its_own_runner_whichever_suite_is_picked(cx: &mut gpui::TestAppContext) {
+    if node::discover(&*snout_host::local()).is_empty() {
+        println!("file runner: skipped; needs Node");
+        return;
+    }
+    cx.executor().allow_parking();
+    let repo = crate::tests::demo_repo("jstest-file-runner");
+    suite_package(&repo, Runner::Cypress);
+    write(
+        &repo,
+        "package.json",
+        r#"{ "name": "shop", "devDependencies": { "cypress": "^13.6.4", "jest": "^29.7.0" } }"#,
+    );
+    write(&repo, "src/cart.test.js", "test('x', () => {});\n");
+    let (_, ws, cx) = open(cx, with_repo(&repo));
+    let runs = cx.update(|_, cx| ws.read(cx).runs.clone());
+    let tests = cx.update(|_, cx| ws.read(cx).pw_tests.clone());
+    assert!(pump_until(cx, 10, |cx| cx.update(|_, cx| tests.read(cx).suites.len() == 2)));
+    let jest = cx.update(|_, cx| tests.read(cx).suites.iter().find(|s| s.runner == Runner::Jest).cloned());
+    cx.update(|_, cx| tests.update(cx, |t, cx| t.pick_suite(jest, cx)));
+    let spec = repo.join("cypress/e2e/login.cy.js");
+    let scope = crate::playwright::run::Scope::At { file: spec.clone(), line: None, project: None };
+    cx.update(|_, cx| tests.update(cx, |t, cx| t.start_file(spec, scope, cx)));
+    let started = pump_until(cx, 30, |cx| cx.update(|_, cx| !runs.read(cx).sessions.is_empty()));
+    assert!(started, "a run starts");
+    cx.update(|_, cx| {
+        let s = runs.read(cx).sessions.last().unwrap();
+        assert_eq!(s.playwright.as_ref().and_then(|r| r.runner), Some(Runner::Cypress), "{}", s.console_text());
+    });
+    cx.update(|_, cx| tests.update(cx, |t, cx| t.stop(cx)));
     let _ = std::fs::remove_dir_all(repo);
 }
 

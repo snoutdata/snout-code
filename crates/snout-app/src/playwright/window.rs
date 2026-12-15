@@ -339,6 +339,11 @@ impl TestsWindow {
                     .child(count(Icon::Close, p.error, t!("tests-count-failed", count = ((c.failed) as u64))))
                     .child(count(Icon::Warning, p.warn, t!("tests-count-flaky", count = ((c.flaky) as u64))))
                     .child(count(Icon::Minus, p.fg_dim, t!("tests-count-skipped", count = ((c.skipped) as u64))))
+                    .children(
+                        (c.stopped > 0).then(|| {
+                            count(Icon::Stop, p.fg_dim, t!("tests-count-stopped", count = (c.stopped as u64)))
+                        }),
+                    )
                     .child(div().flex_1())
                     .child(div().text_color(p.fg_dim).child(crate::look::text(time))),
             )
@@ -710,6 +715,8 @@ impl TestsWindow {
                 e.clone()
             } else if t.filter != Filter::All || !t.text.is_empty() {
                 ts!("tests-no-test-matches-the-filter").to_owned()
+            } else if let Some(what) = t.running_title(cx) {
+                t!("tests-starting", what = what)
             } else {
                 ts!("tests-no-tests-yet-run-them-or-add-a").to_owned()
             };

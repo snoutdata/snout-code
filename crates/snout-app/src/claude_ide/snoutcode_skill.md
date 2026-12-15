@@ -33,7 +33,9 @@ then the run shows in the window's Tests window, where the user follows it.
 ```
 
 Leave out `file` to run them all; add `line` for the test at that line. It answers with the run's id
-at once. Call `{{API}} getTestResults '{"id":<id>}'` once `listRuns` shows the run has ended.
+at once. Then `{{API}} getTestResults '{"id":<id>,"wait":100}'` answers once the run has ended, or
+after 100 seconds with `"running": true`: call it again. `stopped` means the user stopped the run,
+and `didNotStart` that it ended before any test ran: its `problems` say why.
 
 ## Everything else
 

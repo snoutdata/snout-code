@@ -319,6 +319,8 @@ pub struct Run {
     pub begun: bool,
     /// The process is gone, whether or not the reporter said so.
     pub over: bool,
+    /// The user stopped it: a test it cut short counts as stopped, not failed.
+    pub stopped_by_hand: bool,
     /// The environment it ran against.
     pub environment: Option<String>,
     /// The test runner, when not Playwright, and the package it ran in.
@@ -339,6 +341,8 @@ pub struct Counts {
     pub failed: usize,
     pub flaky: usize,
     pub skipped: usize,
+    /// Cut short by a stop: neither passed nor failed.
+    pub stopped: usize,
     pub running: usize,
 }
 
@@ -485,6 +489,12 @@ impl Run {
         self.busy.clear();
     }
 
+    /// Whether it was stopped (its runner says so, or the user did), rather than cut short by
+    /// a crash.
+    pub fn was_stopped(&self) -> bool {
+        self.stopped_by_hand || self.status.as_deref() == Some("interrupted")
+    }
+
     pub fn state_of(&self, id: &str) -> State {
         self.tests.get(id).map_or(State::Queued, |t| t.state(self.over))
     }
@@ -494,6 +504,7 @@ impl Run {
         for t in self.tests.values() {
             match t.state(self.over) {
                 State::Passed => c.passed += 1,
+                State::Interrupted if self.was_stopped() => c.stopped += 1,
                 State::Failed | State::Interrupted => c.failed += 1,
                 State::Flaky => c.flaky += 1,
                 State::Skipped => c.skipped += 1,
@@ -501,7 +512,7 @@ impl Run {
                 State::Queued => {}
             }
         }
-        c.done = c.passed + c.failed + c.flaky + c.skipped;
+        c.done = c.passed + c.failed + c.flaky + c.skipped + c.stopped;
         c
     }
 

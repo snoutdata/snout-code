@@ -252,6 +252,7 @@ impl Runs {
                     Some(Ended { outcome, elapsed: s.started.elapsed(), exit_code: code.map(i64::from), error: None });
                 s.process = None;
                 if let Some(run) = s.playwright.as_mut() {
+                    run.stopped_by_hand = outcome == Outcome::Cancelled;
                     run.finish();
                     // Cypress's screenshots of the failed tests, beside their results.
                     if run.runner == Some(crate::jstest::Runner::Cypress)

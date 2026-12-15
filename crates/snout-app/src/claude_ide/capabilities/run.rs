@@ -21,6 +21,10 @@ const LINES: usize = 200;
 /// How long a run that finds its program first may take to show.
 const WAIT_TICK: std::time::Duration = std::time::Duration::from_millis(100);
 const WAIT_TICKS: usize = 200;
+/// How often `getTestResults` with `wait` looks whether the run ended, and the most it waits.
+const RESULTS_TICK: std::time::Duration = std::time::Duration::from_millis(500);
+/// Under the two minutes a shell command of Claude Code gets unless it asks for more.
+pub(crate) const MAX_WAIT_S: u64 = 100;
 /// How many of a trace's actions a call returns: the last ones, nearest the failure.
 const TRACE_ACTIONS: usize = 100;
 
@@ -81,9 +85,10 @@ pub const ALL: &[Capability] = &[
         domain: Domain::Run,
         effect: Effect::Read,
         description: "How a run's tests went: the counts, and each failed test with its message and where it is. By id, \
-                      or the run in front of the Run window. A failed Playwright test names its trace: \
-                      getPlaywrightTrace reads it.",
-        input: Input::Own(id_optional),
+                      or the run in front of the Run window. With wait, answers once the run has ended. stopped: the \
+                      user stopped it. didNotStart: it ended before any test ran, its problems say why. A failed \
+                      Playwright test names its trace: getPlaywrightTrace reads it.",
+        input: Input::Own(results_input),
         run: Run::Own(test_results),
         consent: None,
     },
@@ -94,7 +99,7 @@ pub const ALL: &[Capability] = &[
         description: "Run the project's tests in the Tests window, with its own runner: Playwright, Cypress, Vitest or \
                       Jest. All of them, a file (a spec), or the test at a line of it; for Playwright, one browser \
                       project too. Use this, not the runner in a shell, so the user sees the run. Answers with the \
-                      run's id; it does not wait for the run to end. Follow it with listRuns and getTestResults.",
+                      run's id; it does not wait for the run to end. Follow it with getTestResults and its wait.",
         input: Input::Own(tests_input),
         run: Run::Own(run_tests),
         consent: Some(|a| match a["file"].as_str() {
@@ -220,17 +225,16 @@ fn run_tests(ws: &mut Workspace, a: &Value, reply: Reply, _: &mut Window, cx: &m
         return reply.error(TOOL_ERROR, "This project has no tests of Playwright, Cypress, Vitest or Jest.", None);
     }
     let project = a["project"].as_str().map(str::to_owned);
-    let scope = match a["file"].as_str() {
-        Some(file) => Scope::At {
-            file: tools::path_of(file, &crate::host::host(cx).info().home),
-            line: a["line"].as_u64().map(|l| l as u32),
-            project,
-        },
-        None => project.map_or(Scope::All, Scope::Project),
-    };
+    let file = a["file"].as_str().map(|f| tools::path_of(f, &crate::host::host(cx).info().home));
     let runs = ws.runs.clone();
     let before = runs.read(cx).sessions.iter().map(|s| s.id).max().unwrap_or(0);
-    tests.update(cx, |t, cx| t.start(scope, cx));
+    match file {
+        Some(file) => {
+            let scope = Scope::At { file: file.clone(), line: a["line"].as_u64().map(|l| l as u32), project };
+            tests.update(cx, |t, cx| t.start_file(file, scope, cx));
+        }
+        None => tests.update(cx, |t, cx| t.start(project.map_or(Scope::All, Scope::Project), cx)),
+    }
     answer_with_new_run(runs, before, "The tests".to_owned(), reply, cx);
 }
 
@@ -248,8 +252,18 @@ fn id_input() -> Value {
     tools::schema(json!({ "id": { "type": "integer", "description": "The run's id, from listRuns" } }), &["id"])
 }
 
-fn id_optional() -> Value {
-    tools::schema(json!({ "id": { "type": "integer", "description": "The run's id, from listRuns" } }), &[])
+fn results_input() -> Value {
+    tools::schema(
+        json!({
+            "id": { "type": "integer", "description": "The run's id, from listRuns" },
+            "wait": {
+                "type": "integer",
+                "description": "Seconds to wait for the run to end before answering, at most 100. 0 answers at once",
+                "default": 0,
+            },
+        }),
+        &[],
+    )
 }
 
 fn output_input() -> Value {
@@ -412,6 +426,7 @@ pub(crate) fn test_run_results(
         "failed": c.failed,
         "flaky": c.flaky,
         "skipped": c.skipped,
+        "stoppedTests": c.stopped,
         "stillRunning": c.running,
         "status": run.status,
         "didNotStart": crate::playwright::tests::did_not_start(s),
@@ -426,12 +441,35 @@ fn test_results(ws: &mut Workspace, a: &Value, reply: Reply, _: &mut Window, cx:
     let Some(s) = session_of(ws, a, cx) else {
         return reply.error(TOOL_ERROR, "No such run. listRuns has them.", None);
     };
+    let wait = a["wait"].as_u64().unwrap_or(0).min(MAX_WAIT_S);
+    if wait == 0 || !s.running() {
+        return reply.ok(tools::json_text(&results_of(s, cx)));
+    }
+    // The run in front may change while it waits: follow this one.
+    let (id, runs) = (s.id, ws.runs.clone());
+    cx.spawn(async move |_, cx| {
+        for _ in 0..wait * 1000 / RESULTS_TICK.as_millis() as u64 {
+            if cx.update(|cx| runs.read(cx).session(id).is_none_or(|s| !s.running())) {
+                break;
+            }
+            cx.background_executor().timer(RESULTS_TICK).await;
+        }
+        match cx.update(|cx| runs.read(cx).session(id).map(|s| results_of(s, cx))) {
+            Some(answer) => reply.ok(tools::json_text(&answer)),
+            None => reply.error(TOOL_ERROR, "The run is gone.", None),
+        }
+    })
+    .detach();
+}
+
+/// What `getTestResults` answers for run `s`.
+fn results_of(s: &crate::run::Session, cx: &gpui::App) -> Value {
     if let Some(run) = s.playwright.as_ref() {
         let host = crate::host::host(cx);
-        return reply.ok(tools::json_text(&test_run_results(&*host, s, run)));
+        return test_run_results(&*host, s, run);
     }
     let Some(tree) = s.tests.as_ref() else {
-        return reply.ok(tools::json_text(&json!({ "id": s.id, "running": s.running(), "tests": Value::Null })));
+        return json!({ "id": s.id, "running": s.running(), "tests": Value::Null });
     };
     let (passed, failed, skipped, running) = tree.counts();
     let failures: Vec<Value> = tree
@@ -447,7 +485,7 @@ fn test_results(ws: &mut Workspace, a: &Value, reply: Reply, _: &mut Window, cx:
             })
         })
         .collect();
-    reply.ok(tools::json_text(&json!({
+    json!({
         "id": s.id,
         "running": s.running(),
         "passed": passed,
@@ -455,7 +493,7 @@ fn test_results(ws: &mut Workspace, a: &Value, reply: Reply, _: &mut Window, cx:
         "skipped": skipped,
         "stillRunning": running,
         "failures": failures,
-    })));
+    })
 }
 
 /// The test whose name holds `wanted`, a failed one first, and the path of its trace.

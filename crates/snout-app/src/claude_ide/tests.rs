@@ -2338,15 +2338,16 @@ fn an_agent_runs_a_cypress_spec_in_the_tests_window(cx: &mut TestAppContext) {
     let (status, body) = agent_allowed(cx, &model, "runTests", json!({ "file": spec.to_string_lossy() }));
     assert_eq!(status, 200, "{body}");
     let id = serde_json::from_str::<Value>(&body).unwrap()["id"].as_u64().expect("the run's id");
-    pump_until(cx, "the run's end", |cx| cx.update(|_, cx| runs.read(cx).session(id).is_some_and(|s| !s.running())));
+    // With wait, the answer comes once the run has ended.
+    let (status, body) = agent_calls(cx, "getTestResults", json!({ "id": id, "wait": 60 }), true);
+    assert_eq!(status, 200, "{body}");
+    let results: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(results["running"], json!(false), "{body}");
     cx.update(|_, cx| {
         assert_eq!(tests.read(cx).live, Some(id), "the Tests window follows it");
         let run = runs.read(cx).session(id).and_then(|s| s.playwright.as_ref()).expect("a test run");
         assert_eq!(run.runner, Some(crate::jstest::Runner::Cypress));
     });
-    let (status, body) = agent_calls(cx, "getTestResults", json!({ "id": id }), true);
-    assert_eq!(status, 200, "{body}");
-    let results: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(results["failed"], json!(1), "{body}");
     let failure = &results["failures"][0];
     assert!(failure["title"].as_str().unwrap().contains("fails to total"), "{body}");
