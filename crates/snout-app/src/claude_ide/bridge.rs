@@ -277,6 +277,9 @@ pub fn start(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace
     });
     // The lock file goes when the app quits (the quit waits a moment for it).
     let quit = cx.on_app_quit(|ws, cx| {
+        if let Some(root) = ws.claude.as_ref().and_then(|b| b.root.clone()) {
+            keep_ledger_now(ws, &root, cx);
+        }
         let gone = ws.claude.as_mut().map(|b| b.server.stop());
         cx.background_executor().spawn(async move {
             if let Some(gone) = gone {
@@ -746,14 +749,19 @@ fn tick(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     follow_watched(ws, window, cx);
     // The lock file names the project open now.
     let root = ws.model.read(cx).project_root();
-    if let Some(b) = ws.claude.as_mut()
-        && b.root != root
-    {
+    if let Some(old) = ws.claude.as_ref().filter(|b| b.root != root).map(|b| b.root.clone()) {
+        // The project before keeps its ledger now: it goes from memory next.
+        if let Some(old) = &old {
+            keep_ledger_now(ws, old, cx);
+        }
+        let Some(b) = ws.claude.as_mut() else { return };
         b.root = root.clone();
+        b.ledger_since = None;
         b.server.set_folders(&root.iter().cloned().collect::<Vec<_>>());
         changes_of(ws, cx).update(cx, |c, _| {
             c.root = root.clone();
             c.ledger = Default::default();
+            c.ledger_changed = false;
         });
         if let Some(root) = &root {
             restore_ledger(ws, root, cx);
@@ -1486,15 +1494,29 @@ fn keep_ledger(ws: &mut Workspace, cx: &mut Context<Workspace>) {
         c.ledger.to_saved(&root)
     });
     let file = super::ledger::saved_path(&dir, &root);
-    cx.background_executor()
-        .spawn(async move {
-            let Ok(text) = serde_json::to_string(&saved) else { return };
-            if let Some(parent) = file.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let _ = std::fs::write(&file, text);
-        })
-        .detach();
+    cx.background_executor().spawn(async move { write_ledger(&file, &saved) }).detach();
+}
+
+/// Keep the ledger of `root` straight away, if it changed: the project closes, the app quits.
+fn keep_ledger_now(ws: &mut Workspace, root: &Path, cx: &mut Context<Workspace>) {
+    let Some(dir) = ws.model.read(cx).store_dir() else { return };
+    let changes = changes_of(ws, cx);
+    if !changes.read(cx).ledger_changed {
+        return;
+    }
+    let saved = changes.update(cx, |c, _| {
+        c.ledger_changed = false;
+        c.ledger.to_saved(root)
+    });
+    write_ledger(&super::ledger::saved_path(&dir, root), &saved);
+}
+
+fn write_ledger(file: &Path, saved: &super::ledger::Saved) {
+    let Ok(text) = serde_json::to_string(saved) else { return };
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(file, text);
 }
 
 /// Take back the project's ledger kept by an earlier run: a file's lines only if the file

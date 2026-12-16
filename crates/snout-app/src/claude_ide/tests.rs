@@ -29,13 +29,23 @@ fn open_with_ide<'a>(
     settings: Settings,
     lock_dir: &Path,
 ) -> (Entity<Model>, Entity<Workspace>, &'a mut VisualTestContext) {
+    open_with_ide_in(cx, settings, lock_dir, None)
+}
+
+/// [`open_with_ide`] with the app's settings kept in `store` (and what goes beside them).
+fn open_with_ide_in<'a>(
+    cx: &'a mut TestAppContext,
+    settings: Settings,
+    lock_dir: &Path,
+    store: Option<crate::settings::Store>,
+) -> (Entity<Model>, Entity<Workspace>, &'a mut VisualTestContext) {
     cx.executor().allow_parking();
     let lock_dir = lock_dir.to_owned();
     cx.update(|cx| {
         crate::init(&settings, cx);
         cx.set_global(IdeConfig { lock_dir });
     });
-    let model = cx.update(|cx| cx.new(|cx| Model::new(settings, None, cx)));
+    let model = cx.update(|cx| cx.new(|cx| Model::new(settings, store, cx)));
     let mut ws = None;
     let (_, vcx) = cx.add_window_view(|window, cx| {
         let view = cx.new(|cx| Workspace::new(model.clone(), window, cx));
@@ -1409,6 +1419,58 @@ fn a_second_edit_to_an_open_tab_keeps_its_name(cx: &mut TestAppContext) {
     });
     let _ = std::fs::remove_dir_all(repo);
     let _ = std::fs::remove_dir_all(lock_dir);
+}
+
+/// The ledger is kept with the project: closed and opened again, the agent's lines are still
+/// its own, in the ledger and in the reopened tab.
+#[gpui::test]
+fn an_agents_lines_come_back_when_the_project_opens_again(cx: &mut TestAppContext) {
+    let repo = demo_repo("claude-ledger-reopen");
+    std::fs::create_dir_all(repo.join("src/demo")).unwrap();
+    std::fs::write(repo.join("src/demo/Hello.java"), HELLO).unwrap();
+    git(&repo, &["add", "src/demo"]);
+    git(&repo, &["commit", "-qm", "Add hello"]);
+    let lock_dir = scratch_dir("claude-ledger-reopen-ide");
+    let store_dir = scratch_dir("claude-ledger-reopen-store");
+    let store = crate::settings::Store::at(store_dir.join("settings.json"));
+    let (model, ws, cx) = open_with_ide_in(cx, with_repo(&repo), &lock_dir, Some(store));
+    let (port, cmd) = hook_command(&ws, cx);
+    let hello = repo.join("src/demo/Hello.java");
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.open_file(hello.clone(), None, false, w, cx)));
+    let editor = editor_of(&ws, &hello, cx).unwrap();
+    pump_until(cx, "the file", |cx| text_of(&editor, cx) == HELLO);
+    run_hook(port, &cmd, json!({ "hook_event_name": "UserPromptSubmit", "prompt": "Check the name" }));
+    run_hook(port, &cmd, tool_hook("PreToolUse", "Edit", &hello));
+    std::fs::write(&hello, HELLO_V2).unwrap();
+    run_hook(port, &cmd, tool_hook("PostToolUse", "Edit", &hello));
+    pump_until(cx, "the edit played", |cx| {
+        text_of(&editor, cx) == HELLO_V2 && cx.update(|_, cx| editor.read(cx).live.is_none()) && settled(&ws, cx)
+    });
+    let runs = |cx: &mut VisualTestContext| {
+        let c = changes(&ws, cx);
+        cx.update(|_, cx| c.read(cx).ledger.owners(&hello).map(|o| o.runs()).unwrap_or_default())
+    };
+    let before = runs(cx);
+    assert!(!before.is_empty());
+    // Closed at once, before the ledger was kept: it is kept on the way out.
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.close_project(w, cx)));
+    pump_until(cx, "closed", |cx| cx.update(|_, cx| !model.read(cx).project_open()));
+    pump(cx, 3_000);
+    cx.update(|_, cx| model.update(cx, |m, cx| m.handle(crate::model::Action::OpenPath(repo.clone()), cx)));
+    pump_until(cx, "open again", |cx| cx.update(|_, cx| model.read(cx).project_open()));
+    pump_until(cx, "the ledger back", |cx| !runs(cx).is_empty());
+    assert_eq!(
+        runs(cx).iter().map(|r| r.0.clone()).collect::<Vec<_>>(),
+        before.iter().map(|r| r.0.clone()).collect::<Vec<_>>()
+    );
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.open_file(hello.clone(), None, false, w, cx)));
+    let editor = editor_of(&ws, &hello, cx).unwrap();
+    pump_until(cx, "the tab's lines", |cx| {
+        cx.update(|_, cx| editor.read(cx).agent_lines.as_ref().is_some_and(|o| o.at(before[0].0.start).is_some()))
+    });
+    let _ = std::fs::remove_dir_all(repo);
+    let _ = std::fs::remove_dir_all(lock_dir);
+    let _ = std::fs::remove_dir_all(store_dir);
 }
 
 /// The console's one header row says which agent runs and how it is; End leaves it ended
