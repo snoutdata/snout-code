@@ -1372,6 +1372,45 @@ fn the_lines_an_agent_wrote_keep_its_name(cx: &mut TestAppContext) {
     let _ = std::fs::remove_dir_all(lock_dir);
 }
 
+/// A second edit to a tab that already has an agent's lines: its new lines are the agent's
+/// too, in the tab and in the ledger, and the first edit's lines keep theirs.
+#[gpui::test]
+fn a_second_edit_to_an_open_tab_keeps_its_name(cx: &mut TestAppContext) {
+    let (repo, lock_dir, _model, ws, _client, cx) = connected("claude-second-edit", cx);
+    let (port, cmd) = hook_command(&ws, cx);
+    let hello = repo.join("src/demo/Hello.java");
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.open_file(hello.clone(), None, false, w, cx)));
+    let editor = editor_of(&ws, &hello, cx).unwrap();
+    pump_until(cx, "the file", |cx| text_of(&editor, cx) == HELLO);
+    let v3 = HELLO_V2.replace("    }\n}\n", "    }\n\n    public String bye() {\n        return \"Bye\";\n    }\n}\n");
+    for (prompt, text) in [("Check the name", HELLO_V2.to_owned()), ("Say bye", v3.clone())] {
+        run_hook(port, &cmd, json!({ "hook_event_name": "UserPromptSubmit", "prompt": prompt }));
+        run_hook(port, &cmd, tool_hook("PreToolUse", "Edit", &hello));
+        std::fs::write(&hello, &text).unwrap();
+        run_hook(port, &cmd, tool_hook("PostToolUse", "Edit", &hello));
+        pump_until(cx, "the edit played", |cx| {
+            text_of(&editor, cx) == text && cx.update(|_, cx| editor.read(cx).live.is_none()) && settled(&ws, cx)
+        });
+        pump(cx, 500);
+    }
+    let c = changes(&ws, cx);
+    cx.update(|_, cx| {
+        let c = c.read(cx);
+        let prompt_of = |o: &super::ledger::Owners, line| {
+            o.at(line).and_then(|id| c.ledger.edit(id)).and_then(|e| e.prompt.clone()).unwrap_or_default()
+        };
+        let ledger = c.ledger.owners(&hello).expect("the ledger has the file");
+        let tab = editor.read(cx).agent_lines.clone().expect("the tab has the lines");
+        for (name, o) in [("ledger", ledger), ("tab", &tab)] {
+            assert_eq!(prompt_of(o, 2), "Check the name", "{name}: {:?}", o.runs());
+            assert_eq!(prompt_of(o, 10), "Say bye", "{name}: {:?}", o.runs());
+            assert_eq!(prompt_of(o, 11), "Say bye", "{name}: {:?}", o.runs());
+        }
+    });
+    let _ = std::fs::remove_dir_all(repo);
+    let _ = std::fs::remove_dir_all(lock_dir);
+}
+
 /// The console's one header row says which agent runs and how it is; End leaves it ended
 /// (an illustrated Start, no new session on its own) until Start.
 #[gpui::test]

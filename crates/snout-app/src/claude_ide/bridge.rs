@@ -1438,15 +1438,28 @@ fn note_edit(
 
 /// An editor's lines moved with what was typed there: the ledger takes them.
 pub fn take_lines(ws: &mut Workspace, editor: &Entity<EditorPanel>, cx: &mut Context<Workspace>) {
+    let changes = changes_of(ws, cx);
     let (path, owners) = {
         let e = editor.read(cx);
+        // Lines carried from an older record (a newer edit not taken yet) would wipe it.
+        let current = changes.read(cx).ledger.files.get(&e.path).map(|o| o.lines.clone());
+        let behind = match (&e.agent_seen, &current) {
+            (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+            (None, None) => false,
+            _ => true,
+        };
+        if e.live.is_some() || behind {
+            return;
+        }
         (e.path.clone(), e.agent_lines.clone())
     };
     let Some(owners) = owners else { return };
-    changes_of(ws, cx).update(cx, |c, _| {
+    let lines = owners.lines.clone();
+    changes.update(cx, |c, _| {
         c.ledger.take(&path, owners);
         c.ledger_changed = true;
     });
+    editor.update(cx, |e, _| e.agent_seen = Some(lines));
 }
 
 /// How long the ledger waits after a change before it is kept.
@@ -1753,16 +1766,30 @@ pub fn sync_bases(ws: &mut Workspace, cx: &mut Context<Workspace>) {
                 e.claude_agent = agent;
                 cx.notify();
             }
-            let same = match (&e.agent_lines, &owners) {
-                (Some(a), Some(b)) => Arc::ptr_eq(&a.lines, &b.lines) || a.text.as_str() != b.text.as_str(),
+            let fresh = owners.as_ref().map(|o| o.lines.clone());
+            let seen = match (&e.agent_seen, &fresh) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
                 (None, None) => true,
                 _ => false,
             };
-            if !same || !Arc::ptr_eq(&e.agent_edits, &edits) {
-                // The ledger's record, unless the tab has moved on from the text it is for.
-                if owners.as_ref().is_none_or(|o| o.text.as_str() == e.text(cx)) {
-                    e.agent_lines = owners;
+            // A newer record of the ledger's: the tab takes it once it holds the text it is
+            // for, or carries it over its unsaved typing. Mid-play or mid-reload, it waits.
+            if !seen && e.live.is_none() {
+                // Lengths first: a tab left waiting would copy its text every tick.
+                let len = e.state.read(cx).text().len();
+                let take = match &owners {
+                    None => Some(None),
+                    Some(o) if o.text.len() == len && o.text.as_str() == e.text(cx) => Some(Some(o.clone())),
+                    Some(o) if o.text.as_str() == e.saved_text() => Some(Some(o.to(&e.text(cx)))),
+                    Some(_) => None,
+                };
+                if let Some(lines) = take {
+                    e.agent_lines = lines;
+                    e.agent_seen = fresh;
+                    cx.notify();
                 }
+            }
+            if !Arc::ptr_eq(&e.agent_edits, &edits) {
                 e.agent_edits = edits;
                 cx.notify();
             }
