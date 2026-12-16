@@ -306,14 +306,14 @@ impl WelcomePanel {
                     .mt(px(4.))
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(crate::look::text(ts!("welcome-no-files-open"))),
+                    .child(crate::look::label(ts!("welcome-no-files-open"))),
             )
             .child(
                 div()
                     .mb(px(10.))
                     .text_size(px(12.5))
                     .text_color(p.fg_dim)
-                    .child(crate::look::text(ts!("welcome-open-one-from-the-project-tree-or"))),
+                    .child(crate::look::label(ts!("welcome-open-one-from-the-project-tree-or"))),
             )
             .children(rows)
             .when(!files.is_empty(), |d| {
@@ -326,7 +326,7 @@ impl WelcomePanel {
                         .text_size(px(11.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(p.fg_dim)
-                        .child(crate::look::text(ts!("welcome-recent-files-2"))),
+                        .child(crate::look::label(ts!("welcome-recent-files-2"))),
                 )
                 .children(files)
             })
@@ -438,7 +438,7 @@ impl Render for WelcomePanel {
             .gap(px(20.))
             .when(!narrow, |d| d.child(crate::art::drawing(snout_core::art::welcome(), 165., 110., None)))
             .child(div().flex().flex_col().gap(px(2.)).child(crate::git_view::wordmark(&p)).child(
-                div().pl(px(62.)).text_size(px(12.5)).text_color(p.fg_dim).child(crate::look::text(t!(
+                div().pl(px(62.)).text_size(px(12.5)).text_color(p.fg_dim).child(crate::look::label(t!(
                     "dialogs-version",
                     cargo_pkg_version = (env!("CARGO_PKG_VERSION")).to_string()
                 ))),
@@ -530,7 +530,7 @@ impl Render for WelcomePanel {
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(p.fg_dim)
                 .child(icon(g, 12., p.fg_dim))
-                .child(crate::look::text(label))
+                .child(crate::look::label(label))
         };
 
         // One recent project: its initials, name and path, what is on its right (its branch or
@@ -665,7 +665,7 @@ impl Render for WelcomePanel {
             } else {
                 ts!("welcome-no-recent-projects-yet-open-a-folder-to")
             };
-            div().py(px(18.)).text_color(p.fg_dim).text_center().child(crate::look::text(text)).into_any_element()
+            div().py(px(18.)).text_color(p.fg_dim).text_center().child(crate::look::label(text)).into_any_element()
         } else {
             // With another machine in the list, each group under its own heading: this machine
             // first, then the one the window is on, then the others.
@@ -760,7 +760,7 @@ impl Render for WelcomePanel {
                                                     .flex_none()
                                                     .whitespace_nowrap()
                                                     .font_weight(FontWeight::MEDIUM)
-                                                    .child(crate::look::text(ts!("welcome-recent-projects"))),
+                                                    .child(crate::look::label(ts!("welcome-recent-projects"))),
                                             )
                                             .child(div().flex_1())
                                             .child(

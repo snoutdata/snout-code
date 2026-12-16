@@ -430,7 +430,7 @@ fn letter_badge(text: &'static str, color: Hsla, p: &Palette) -> AnyElement {
         .font_weight(FontWeight::BOLD)
         .text_size(px(9.))
         .line_height(px(14.))
-        .child(crate::look::text(text))
+        .child(crate::look::label(text))
         .into_any_element()
 }
 
@@ -510,7 +510,7 @@ impl Render for ProjectView {
                                     .overflow_hidden()
                                     .text_ellipsis()
                                     .whitespace_nowrap()
-                                    .child(crate::look::text(note)),
+                                    .child(crate::look::label(note)),
                             ),
                     )
                 })

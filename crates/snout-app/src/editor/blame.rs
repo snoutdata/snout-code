@@ -1345,9 +1345,9 @@ impl EditorPanel {
                                 .child(
                                     div()
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .child(crate::look::text(ts!("editor-not-committed-yet"))),
+                                        .child(crate::look::label(ts!("editor-not-committed-yet"))),
                                 )
-                                .child(div().text_size(px(11.5)).text_color(p.fg_dim).child(crate::look::text(ts!(
+                                .child(div().text_size(px(11.5)).text_color(p.fg_dim).child(crate::look::label(ts!(
                                     "editor-you-changed-this-line-since-the-last-commit"
                                 )))),
                         ),
@@ -1402,14 +1402,14 @@ impl EditorPanel {
                     .child(
                         div()
                             .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child(crate::look::text(t!("editor-authors-of", decl = (card.decl.name).to_string()))),
+                            .child(crate::look::label(t!("editor-authors-of", decl = (card.decl.name).to_string()))),
                     )
                     .child(div().flex_1())
                     .child(
                         div()
                             .text_size(px(11.5))
                             .text_color(p.fg_dim)
-                            .child(crate::look::text(t!("editor-committed-lines", total = total.to_string()))),
+                            .child(crate::look::label(t!("editor-committed-lines", total = total.to_string()))),
                     ),
             )
             .children(authors.into_iter().map(|a| {
@@ -1539,7 +1539,7 @@ impl EditorPanel {
                         .hover(move |s| s.bg(p.button_hover))
                         .on_click(cx.listener(move |this, _, _, cx| this.revision_back(to, cx)))
                 })
-                .child(crate::look::text(label))
+                .child(crate::look::label(label))
         };
         let mut crumbs: Vec<AnyElement> =
             vec![crumb("blame-crumb-0".into(), ts!("editor-now").into(), 0, false, cx).into_any_element()];
@@ -1572,11 +1572,13 @@ impl EditorPanel {
                 .border_1()
                 .border_color(mix(p.accent, 0.35, p.panel))
                 .child(crate::components::icon(IconName::FileClock, 14., p.accent))
-                .child(div().child(crate::look::text(format!("{name}:"))))
+                .child(div().child(crate::look::label(format!("{name}:"))))
                 .children(crumbs)
-                .children(status.map(|s| div().text_size(px(11.5)).text_color(p.fg_dim).child(crate::look::text(s))))
+                .children(status.map(|s| div().text_size(px(11.5)).text_color(p.fg_dim).child(crate::look::label(s))))
                 .child(div().flex_1())
-                .child(div().text_size(px(11.5)).text_color(p.fg_dim).child(crate::look::text(ts!("status-read-only"))))
+                .child(
+                    div().text_size(px(11.5)).text_color(p.fg_dim).child(crate::look::label(ts!("status-read-only"))),
+                )
                 .child(
                     Button::new("blame-revision-back", IconName::ArrowLeft)
                         .compact()
@@ -1777,7 +1779,7 @@ fn avatar(text: &str, color: Hsla, d: f32, p: &Palette) -> gpui::Div {
         .text_color(p.on_badge)
         .text_size(px(d * 0.4))
         .font_weight(gpui::FontWeight::BOLD)
-        .child(crate::look::text(text.to_owned()))
+        .child(crate::look::label(text.to_owned()))
 }
 
 #[cfg(test)]

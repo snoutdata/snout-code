@@ -800,7 +800,7 @@ impl ConsolePanel {
                         .text_size(px(12.))
                         .text_color(p.fg)
                         .child(crate::components::icon(crate::components::IconName::Send, 13., mark))
-                        .child(div().whitespace_nowrap().child(crate::look::text(text))),
+                        .child(div().whitespace_nowrap().child(crate::look::label(text))),
                 )
                 .into_any_element(),
         )
@@ -1628,7 +1628,7 @@ impl ConsolePanel {
                 .border_b_1()
                 .border_color(p.border)
                 .child(look::field(&f.input, true, Some(260.), p))
-                .child(div().min_w(px(70.)).text_size(px(12.)).text_color(p.fg_dim).child(crate::look::text(count)))
+                .child(div().min_w(px(70.)).text_size(px(12.)).text_color(p.fg_dim).child(crate::look::label(count)))
                 .child(
                     IconButton::new("terminal-find-prev", IconName::ChevronUp, ts!("console-previous-match-return"))
                         .size(22.)
@@ -1826,7 +1826,7 @@ impl ConsolePanel {
                     .items_center()
                     .gap(px(6.))
                     .child(crate::components::icon(IconName::SquareTerminal, 14., p.fg_dim))
-                    .child(div().font_weight(gpui::FontWeight::MEDIUM).child(crate::look::text(name)))
+                    .child(div().font_weight(gpui::FontWeight::MEDIUM).child(crate::look::label(name)))
                     .into_any_element()
             }
         };
@@ -1859,7 +1859,7 @@ impl ConsolePanel {
             } else {
                 div().flex_none().size(px(7.)).rounded_full().bg(pill_color).into_any_element()
             })
-            .child(crate::look::text(status.label()));
+            .child(crate::look::label(status.label()));
         let mut buttons: Vec<gpui::AnyElement> = Vec::new();
         if kind == Kind::Claude {
             let follow = self.model.read(cx).settings.follow_claude;
@@ -1970,7 +1970,7 @@ impl ConsolePanel {
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
-                        .child(crate::look::text(title)),
+                        .child(crate::look::label(title)),
                 )
             })
             .when(!show_title, |d| d.child(div().flex_1().min_w_0()))
@@ -2106,7 +2106,7 @@ impl ConsolePanel {
             .gap(px(8.))
             .px(px(16.))
             .child(gpui_component::Sizable::xsmall(gpui_component::spinner::Spinner::new()))
-            .child(div().min_w_0().text_size(px(12.5)).text_color(p.fg_dim).child(crate::look::text(what)))
+            .child(div().min_w_0().text_size(px(12.5)).text_color(p.fg_dim).child(crate::look::label(what)))
             .into_any_element()
     }
 
@@ -2190,14 +2190,14 @@ impl ConsolePanel {
                                 div()
                                     .text_size(px(14.))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .child(crate::look::text(title)),
+                                    .child(crate::look::label(title)),
                             )
                             .child(
                                 div()
                                     .text_size(px(12.5))
                                     .line_height(px(18.))
                                     .text_color(p.fg_dim)
-                                    .child(crate::look::text(hint)),
+                                    .child(crate::look::label(hint)),
                             )
                             .child(
                                 div()
@@ -2418,7 +2418,7 @@ impl ConsolePanel {
                 .flex_col()
                 .gap(px(3.))
                 .when_some(label, |d, l| {
-                    d.child(div().text_size(px(11.5)).text_color(p.fg_dim).child(crate::look::text(l)))
+                    d.child(div().text_size(px(11.5)).text_color(p.fg_dim).child(crate::look::label(l)))
                 })
                 .child(
                     div()
@@ -2465,14 +2465,14 @@ impl ConsolePanel {
                                 div()
                                     .text_size(px(14.))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .child(crate::look::text(title)),
+                                    .child(crate::look::label(title)),
                             )
                             .child(
                                 div()
                                     .text_size(px(12.5))
                                     .line_height(px(18.))
                                     .text_color(p.fg_dim)
-                                    .child(crate::look::text(hint)),
+                                    .child(crate::look::label(hint)),
                             )
                             .children(lines)
                             .child(div().mt(px(10.)).flex().flex_wrap().gap(px(8.)).children(buttons)),

@@ -868,7 +868,7 @@ impl Render for DialogBody {
                 body.push(
                     div()
                         .line_height(px(19.))
-                        .child(crate::look::text(ts!("dialogs-an-ide-for-java-gradle-and-spring-boot")))
+                        .child(crate::look::label(ts!("dialogs-an-ide-for-java-gradle-and-spring-boot")))
                         .into_any_element(),
                 );
                 body.push(
@@ -1570,7 +1570,7 @@ impl Render for DialogBody {
                                 .text_size(px(10.5))
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(p.fg_dim)
-                                .child(crate::look::text(section.to_uppercase())),
+                                .child(crate::look::label(section.to_uppercase())),
                         );
                     }
                     let selected = i == self.cursor;
@@ -1754,16 +1754,12 @@ pub fn ask_to_save(
     let focus = body.clone();
     window.open_dialog(cx, move |d, _, _| {
         let enter = body.clone();
-        d.w(px(520.))
-            .p_0()
-            .bg(p.card)
-            .rounded(px(12.))
-            .close_button(false)
-            .child(body.clone())
-            .on_ok(move |_, window, cx| {
+        d.w(px(520.)).p_0().bg(p.card).rounded(px(12.)).close_button(false).child(body.clone()).on_ok(
+            move |_, window, cx| {
                 enter.update(cx, |b, cx| b.answer(SaveAnswer::Save, window, cx));
                 false
-            })
+            },
+        )
     });
     window.defer(cx, move |window, cx| focus.update(cx, |b, cx| window.focus(&b.focus, cx)));
     rx
@@ -1794,16 +1790,11 @@ impl Render for SaveChanges {
         let subtitle = Some(ts!("workspace-your-changes-are-lost-if-you-dont-save").into());
         // One file is named in the title already.
         let files = (self.names.len() > 1).then(|| {
-            div()
-                .id("save-unsaved")
-                .max_h(px(150.))
-                .overflow_y_scrollbar()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .children(self.names.iter().enumerate().map(|(i, name)| {
+            div().id("save-unsaved").max_h(px(150.)).overflow_y_scrollbar().flex().flex_col().gap(px(6.)).children(
+                self.names.iter().enumerate().map(|(i, name)| {
                     FileChip::new(("save-file", i), name.clone()).status(ts!("dialogs-unsaved"), p.warn).max_chars(40)
-                }))
+                }),
+            )
         });
         let buttons = vec![
             Button::new("cancel", CANCEL_ICON)

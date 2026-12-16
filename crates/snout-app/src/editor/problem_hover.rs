@@ -537,7 +537,7 @@ impl EditorPanel {
                         .gap(px(6.))
                         .text_color(p.fg_dim)
                         .child(icon(IconName::LoaderCircle, 13., p.fg_dim))
-                        .child(crate::look::text(ts!("editor-looking-for-fixes"))),
+                        .child(crate::look::label(ts!("editor-looking-for-fixes"))),
                 ),
                 Fixes::Found(list) => {
                     let main = match fixes::best_fix(list).cloned() {

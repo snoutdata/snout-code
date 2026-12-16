@@ -116,7 +116,7 @@ fn section(title: &'static str, p: &Palette) -> impl IntoElement {
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(p.fg_dim)
-        .child(crate::look::text(title))
+        .child(crate::look::label(title))
 }
 
 impl TestsWindow {
@@ -236,7 +236,7 @@ impl TestsWindow {
         let failed_any = c.failed > 0 && !running;
         let watch = t.watch;
         let count = |g: Icon, ink: Hsla, what: String| {
-            div().flex().items_center().gap(px(4.)).child(icon(g, 12., ink)).child(crate::look::text(what))
+            div().flex().items_center().gap(px(4.)).child(icon(g, 12., ink)).child(crate::look::label(what))
         };
         let tab = t.tab;
         let tab_button = |id: &'static str, label: &'static str, which: Tab| {
@@ -263,10 +263,17 @@ impl TestsWindow {
                     .child(tab_button("tests-tab-live", ts!("tests-live-run"), Tab::Live))
                     .child(tab_button("tests-tab-history", ts!("tests-history"), Tab::History))
                     .child(div().w(px(8.)))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).text_color(ink).child(crate::look::text(state_text)))
+                    .child(
+                        div().font_weight(FontWeight::SEMIBOLD).text_color(ink).child(crate::look::label(state_text)),
+                    )
                     // The detail gives way first; below this the buttons take a row of their own.
                     .child(
-                        div().flex_1().min_w(px(120.)).text_color(p.fg_dim).truncate().child(crate::look::text(detail)),
+                        div()
+                            .flex_1()
+                            .min_w(px(120.))
+                            .text_color(p.fg_dim)
+                            .truncate()
+                            .child(crate::look::label(detail)),
                     )
                     .children(suites)
                     .children(browser)
@@ -334,13 +341,13 @@ impl TestsWindow {
                             p.ok
                         }),
                     ))
-                    .child(div().child(crate::look::text(format!("{} / {total}", c.done))))
+                    .child(div().child(crate::look::label(format!("{} / {total}", c.done))))
                     .child(count(Icon::Check, p.ok, t!("tests-count-passed", count = ((c.passed) as u64))))
                     .child(count(Icon::Close, p.error, t!("tests-count-failed", count = ((c.failed) as u64))))
                     .child(count(Icon::Warning, p.warn, t!("tests-count-flaky", count = ((c.flaky) as u64))))
                     .child(count(Icon::Minus, p.fg_dim, t!("tests-count-skipped", count = ((c.skipped) as u64))))
                     .child(div().flex_1())
-                    .child(div().text_color(p.fg_dim).child(crate::look::text(time))),
+                    .child(div().text_color(p.fg_dim).child(crate::look::label(time))),
             )
             .into_any_element()
     }
@@ -420,7 +427,7 @@ impl TestsWindow {
                         .max_w(px(180.))
                         .overflow_hidden()
                         .text_ellipsis()
-                        .child(crate::look::text(d))
+                        .child(crate::look::label(d))
                 }))
                 .child(icon(Icon::ChevronDown, 11., p.fg_dim))
         };
@@ -483,9 +490,9 @@ impl TestsWindow {
                         .flex()
                         .items_center()
                         .gap(px(10.))
-                        .child(div().w(px(22.)).text_color(p.fg_dim).child(crate::look::text(format!("#{}", ix + 1))))
+                        .child(div().w(px(22.)).text_color(p.fg_dim).child(crate::look::label(format!("#{}", ix + 1))))
                         .child(
-                            div().w(px(70.)).text_color(p.accent).overflow_hidden().child(crate::look::text(project)),
+                            div().w(px(70.)).text_color(p.accent).overflow_hidden().child(crate::look::label(project)),
                         )
                         .child(
                             div()
@@ -493,7 +500,7 @@ impl TestsWindow {
                                 .overflow_hidden()
                                 .text_ellipsis()
                                 .whitespace_nowrap()
-                                .child(crate::look::text(title)),
+                                .child(crate::look::label(title)),
                         )
                         .child(
                             div()
@@ -556,10 +563,10 @@ impl TestsWindow {
             .text_color(p.fg_dim)
             .border_b_1()
             .border_color(mix(p.border, 0.6, p.ground))
-            .child(div().flex_1().child(crate::look::text(ts!("structure-test"))))
-            .children(projects.iter().map(|pr| div().w(col).flex_none().child(crate::look::text(pr.clone()))))
-            .child(div().w(px(100.)).flex_none().child(crate::look::text(ts!("tests-last-10-runs"))))
-            .child(div().w(px(48.)).flex_none().child(crate::look::text(ts!("tests-flaky-2"))));
+            .child(div().flex_1().child(crate::look::label(ts!("structure-test"))))
+            .children(projects.iter().map(|pr| div().w(col).flex_none().child(crate::look::label(pr.clone()))))
+            .child(div().w(px(100.)).flex_none().child(crate::look::label(ts!("tests-last-10-runs"))))
+            .child(div().w(px(48.)).flex_none().child(crate::look::label(ts!("tests-flaky-2"))));
         let mut list: Vec<AnyElement> = Vec::new();
         let mut file = String::new();
         for (i, row) in rows.iter().enumerate() {
@@ -574,11 +581,11 @@ impl TestsWindow {
                         .flex()
                         .gap(px(8.))
                         .text_size(px(12.))
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::look::text(file.clone())))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::look::label(file.clone())))
                         .child(
                             div()
                                 .text_color(p.fg_dim)
-                                .child(crate::look::text(format!("{n} {}", if n == 1 { "test" } else { "tests" }))),
+                                .child(crate::look::label(format!("{n} {}", if n == 1 { "test" } else { "tests" }))),
                         )
                         .into_any_element(),
                 );
@@ -612,7 +619,7 @@ impl TestsWindow {
                             })
                         })
                         .child(icon(g, 12., ink))
-                        .child(div().text_size(px(11.)).text_color(p.fg_dim).child(crate::look::text(time))),
+                        .child(div().text_size(px(11.)).text_color(p.fg_dim).child(crate::look::label(time))),
                 );
             }
             // Each past run's worst result over the projects, the newest last.
@@ -713,7 +720,7 @@ impl TestsWindow {
             } else {
                 ts!("tests-no-tests-yet-run-them-or-add-a").to_owned()
             };
-            list.push(div().p(px(16.)).text_color(p.fg_dim).child(crate::look::text(note)).into_any_element());
+            list.push(div().p(px(16.)).text_color(p.fg_dim).child(crate::look::label(note)).into_any_element());
         }
         div()
             .size_full()
@@ -792,7 +799,7 @@ impl TestsWindow {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .child(div().text_size(px(11.)).text_color(p.fg_dim).child(crate::look::text(label)))
+                    .child(div().text_size(px(11.)).text_color(p.fg_dim).child(crate::look::label(label)))
                     .child(
                         div()
                             .h(px(120.))
@@ -943,7 +950,7 @@ impl TestsWindow {
                                 .gap(px(8.))
                                 .font_family(mono.clone())
                                 .text_size(px(12.))
-                                .child(div().text_color(p.error).child(crate::look::text(ts!("tests-console-error"))))
+                                .child(div().text_color(p.error).child(crate::look::label(ts!("tests-console-error"))))
                                 .child(div().flex_1().min_w_0().child(crate::look::text(e.clone())))
                                 .into_any_element(),
                         );
@@ -976,7 +983,7 @@ impl TestsWindow {
                 div()
                     .text_size(px(12.))
                     .text_color(p.fg_dim)
-                    .child(crate::look::text(ts!("tests-reading-the-trace")))
+                    .child(crate::look::label(ts!("tests-reading-the-trace")))
                     .into_any_element(),
             );
         }
@@ -1078,10 +1085,10 @@ impl TestsWindow {
                         .text_size(px(11.))
                         .text_color(ink)
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(crate::look::text(badge)),
+                        .child(crate::look::label(badge)),
                 ),
             )
-            .child(div().pt(px(4.)).font_weight(FontWeight::SEMIBOLD).child(test.path.join(" › ")))
+            .child(div().pt(px(4.)).font_weight(FontWeight::SEMIBOLD).child(crate::look::text(test.path.join(" › "))))
             .child(div().text_size(px(12.)).text_color(p.fg_dim).child(crate::look::text(where_text)))
             .children(body)
             .child(div().pt(px(14.)).flex().flex_wrap().gap(px(6.)).children(actions))
@@ -1115,7 +1122,7 @@ impl TestsWindow {
             .border_b_1()
             .border_color(p.border)
             .children(cols.iter().map(|(n, w)| div().w(px(*w)).flex_none().child(*n)))
-            .child(div().flex_1().child(crate::look::text(ts!("tests-new-since-the-run-before"))));
+            .child(div().flex_1().child(crate::look::label(ts!("tests-new-since-the-run-before"))));
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let rows = runs.iter().enumerate().rev().map(|(i, r)| {
             let before = i.checked_sub(1).and_then(|j| runs.get(j));
@@ -1181,12 +1188,12 @@ impl TestsWindow {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(crate::look::text(ts!("tests-runs-of-this-project"))),
+                            .child(crate::look::label(ts!("tests-runs-of-this-project"))),
                     )
                     .child(
                         div()
                             .text_color(p.fg_dim)
-                            .child(crate::look::text(ts!("tests-kept-on-this-machine-outside-the-repository"))),
+                            .child(crate::look::label(ts!("tests-kept-on-this-machine-outside-the-repository"))),
                     ),
             )
             .child(header)
@@ -1202,7 +1209,7 @@ impl TestsWindow {
                             div()
                                 .p(px(16.))
                                 .text_color(p.fg_dim)
-                                .child(crate::look::text(ts!("tests-no-runs-kept-yet"))),
+                                .child(crate::look::label(ts!("tests-no-runs-kept-yet"))),
                         )
                     })
                     .children(rows),

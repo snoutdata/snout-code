@@ -454,7 +454,7 @@ impl NewProjectView {
                     ),
                 &p,
             ))
-            .child(div().pl(px(162.)).text_size(px(12.)).text_color(p.fg_dim).child(crate::look::text(t!(
+            .child(div().pl(px(162.)).text_size(px(12.)).text_color(p.fg_dim).child(crate::look::label(t!(
                 "newproject-the-project-goes-in",
                 target = (target.display()).to_string()
             ))));
@@ -464,7 +464,7 @@ impl NewProjectView {
                     div()
                         .pt(px(24.))
                         .text_color(p.fg_dim)
-                        .child(crate::look::text(ts!("newproject-asking-start-spring-io-what-it-offers"))),
+                        .child(crate::look::label(ts!("newproject-asking-start-spring-io-what-it-offers"))),
                 )
                 .into_any_element();
         }
@@ -614,7 +614,7 @@ impl NewProjectView {
                 div()
                     .text_size(px(12.))
                     .text_color(p.fg_dim)
-                    .child(crate::look::text(ts!("newproject-none-chosen-yet"))),
+                    .child(crate::look::label(ts!("newproject-none-chosen-yet"))),
             );
         }
         for (i, id) in self.deps.iter().enumerate() {
@@ -663,7 +663,7 @@ impl NewProjectView {
                     .text_size(px(11.5))
                     .text_color(p.fg_dim)
                     .font_weight(FontWeight::MEDIUM)
-                    .child(crate::look::text(group.clone())),
+                    .child(crate::look::label(group.clone())),
             );
             for d in shown {
                 let on = self.deps.contains(&d.id);
@@ -714,7 +714,7 @@ impl NewProjectView {
         }
         if !any {
             list = list.child(
-                div().p(px(6.)).text_color(p.fg_dim).child(crate::look::text(ts!("newproject-no-dependency-matches"))),
+                div().p(px(6.)).text_color(p.fg_dim).child(crate::look::label(ts!("newproject-no-dependency-matches"))),
             );
         }
         let mut out = div().flex().flex_col().gap(px(6.)).child(section(ts!("newproject-dependencies"), &p)).child(

@@ -819,7 +819,7 @@ impl RenderOnce for EmptyState {
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_center()
-                    .child(crate::look::text(self.title)),
+                    .child(crate::look::label(self.title)),
             )
             .when_some(self.hint, |d, h| {
                 d.child(
@@ -829,7 +829,7 @@ impl RenderOnce for EmptyState {
                         .text_size(px(12.5))
                         .line_height(px(18.))
                         .text_center()
-                        .child(crate::look::text(h)),
+                        .child(crate::look::label(h)),
                 )
             })
             .when(!self.actions.is_empty(), |d| {
@@ -877,14 +877,14 @@ pub fn page_header(
                         .text_size(px(16.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.fg)
-                        .child(crate::look::text(title.into())),
+                        .child(crate::look::label(title.into())),
                 )
                 .child(
                     div()
                         .text_size(px(12.5))
                         .line_height(px(18.))
                         .text_color(p.fg_dim)
-                        .child(crate::look::text(blurb.into())),
+                        .child(crate::look::label(blurb.into())),
                 ),
         )
         .child(div().flex_none().flex().flex_col().items_end().gap(px(6.)).child(controls))
@@ -913,7 +913,7 @@ pub fn tips(title: impl Into<SharedString>, items: &[(IconName, &'static str)], 
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.fg)
                 .child(icon(IconName::Lightbulb, 15., color))
-                .child(crate::look::text(title.into())),
+                .child(crate::look::label(title.into())),
         )
         .children(items.iter().map(|(ico, text)| {
             div()
@@ -935,7 +935,7 @@ pub fn tips(title: impl Into<SharedString>, items: &[(IconName, &'static str)], 
                         .bg(p.wash(color))
                         .child(icon(*ico, 12., color)),
                 )
-                .child(div().flex_1().min_w_0().pt(px(1.)).child(crate::look::text(*text)))
+                .child(div().flex_1().min_w_0().pt(px(1.)).child(crate::look::label(*text)))
         }))
 }
 
@@ -1121,7 +1121,7 @@ fn card(id: &'static str, w: f32, h: Option<f32>, p: &Palette) -> Stateful<Div> 
 
 /// The label over a field of a form.
 pub fn field_label(text: impl Into<SharedString>, p: &Palette) -> Div {
-    div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_dim).child(crate::look::text(text.into()))
+    div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_dim).child(crate::look::label(text.into()))
 }
 
 /// A choice in a dialog as a card: an icon in a tile, a title and what it does. The caller

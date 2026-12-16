@@ -957,7 +957,7 @@ fn setup_bar(text: String, p: &crate::theme::Palette) -> gpui::Stateful<gpui::Di
         .border_color(mix(p.accent, 0.4, p.panel))
         .text_size(px(12.5))
         .child(crate::art::drawing_on(snout_core::art::spots::no_tests(), 48., 32., p.wash(p.accent)))
-        .child(div().flex_1().min_w_0().child(crate::look::text(text)))
+        .child(div().flex_1().min_w_0().child(crate::look::label(text)))
 }
 
 #[cfg(test)]

@@ -111,7 +111,7 @@ fn heading(text: &'static str, cx: &App) -> AnyElement {
         .pb(px(2.))
         .text_size(px(11.5))
         .text_color(p.fg_dim)
-        .child(crate::look::text(text))
+        .child(crate::look::label(text))
         .into_any_element()
 }
 

@@ -1543,7 +1543,7 @@ impl EditorPanel {
             .border_1()
             .border_color(mix(p.warn, 0.4, p.panel))
             .child(crate::art::glyph(snout_core::art::Glyph::Alert, 14., p.warn))
-            .child(div().flex_1().child(crate::look::text(ts!("editor-this-file-changed-on-disk-and-this-tab"))))
+            .child(div().flex_1().child(crate::look::label(ts!("editor-this-file-changed-on-disk-and-this-tab"))))
             .child(
                 look::small_button(
                     "conflict-reload",

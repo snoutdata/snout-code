@@ -325,8 +325,8 @@ fn counts(added: usize, removed: usize, p: &Palette, cx: &App) -> gpui::Div {
         .gap(px(5.))
         .font_family(look::mono_font(cx))
         .text_size(px(11.5))
-        .child(div().text_color(c.added).child(crate::look::text(format!("+{added}"))))
-        .child(div().text_color(c.removed).child(crate::look::text(format!("−{removed}"))))
+        .child(div().text_color(c.added).child(crate::look::label(format!("+{added}"))))
+        .child(div().text_color(c.removed).child(crate::look::label(format!("−{removed}"))))
 }
 
 /// An action of a row: its label in a quiet button, filled under the pointer.
@@ -369,7 +369,7 @@ impl Render for ChangesPanel {
                     .rounded(px(6.))
                     .bg(p.wash(mark))
                     .child(super::bridge::pulse_dot(mark, "claude-activity-dot"))
-                    .child(div().text_color(p.fg_dim).child(crate::look::text(ts!("agents-editing"))))
+                    .child(div().text_color(p.fg_dim).child(crate::look::label(ts!("agents-editing"))))
                     .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(name))
                     .child(div().flex_1())
                     .child(look::chip(a.tool.clone(), mark, &p))
@@ -785,5 +785,5 @@ fn section(text: &'static str, p: &Palette) -> gpui::Div {
         .text_size(px(11.))
         .font_weight(gpui::FontWeight::MEDIUM)
         .text_color(p.fg_dim)
-        .child(crate::look::text(text))
+        .child(crate::look::label(text))
 }

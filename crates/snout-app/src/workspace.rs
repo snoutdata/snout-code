@@ -2837,9 +2837,12 @@ impl Render for Workspace {
             .items_center()
             .justify_center()
             .text_size(px(24.))
-            .text_color(gpui::transparent_black())
-            .drag_over::<ExternalPaths>(move |s, _, _, _| s.bg(veil).text_color(on_veil))
-            .child(crate::look::text(ts!("workspace-drop-a-folder-to-open-it")));
+            .bg(veil)
+            .text_color(on_veil)
+            // Opacity, not colour: gpui applies drag-over styles only after the text is laid out.
+            .opacity(0.)
+            .drag_over::<ExternalPaths>(|s, _, _, _| s.opacity(1.))
+            .child(crate::look::label(ts!("workspace-drop-a-folder-to-open-it")));
 
         let git = self.side.read(cx).activity == Activity::Git;
         if self.status.read(cx).git != git {
