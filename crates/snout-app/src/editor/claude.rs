@@ -1302,7 +1302,9 @@ impl EditorPanel {
             .on_action(cx.listener(|this, _: &PrevClaudeChange, w, cx| this.step_claude_change(false, w, cx)))
             .on_action(cx.listener(|this, _: &AcceptClaudeHunk, _, cx| this.claude_hunk_request(true, cx)))
             .on_action(cx.listener(|this, _: &RevertClaudeHunk, _, cx| this.claude_hunk_request(false, cx)))
-            .on_action(cx.listener(|this, _: &crate::claude_ide::AnnotateWithAgents, _, cx| this.toggle_annotate(cx)))
+            .on_action(
+                cx.listener(|this, _: &crate::claude_ide::AnnotateWithAgents, _, cx| this.annotate_with_agents(cx)),
+            )
     }
 
     /// The bar over a tab showing Claude's changes inline: how much, keep or revert them.

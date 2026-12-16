@@ -1363,7 +1363,7 @@ fn the_lines_an_agent_wrote_keep_its_name(cx: &mut TestAppContext) {
         assert!(cx.global::<super::AgentFiles>().0.is_empty() && cx.global::<super::AgentSummary>().files == 0);
     });
     // Annotate with Agents opens the annotation column: Claude's uncommitted lines say Claude.
-    cx.update(|_, cx| editor.update(cx, |e, cx| e.toggle_annotate(cx)));
+    cx.update(|_, cx| editor.update(cx, |e, cx| e.annotate_with_agents(cx)));
     pump_until(cx, "the blame", |cx| cx.update(|_, cx| editor.read(cx).blame.data.is_some()));
     pump(cx, 300);
     let notes = cx.update(|_, cx| editor.read(cx).annotation_labels(cx));

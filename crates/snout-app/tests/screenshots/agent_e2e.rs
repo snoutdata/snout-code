@@ -483,7 +483,7 @@ pub fn run(claude: PathBuf, project: PathBuf, lock_dir: PathBuf, out: PathBuf) {
                     at: gpui::point(px(600.), px(140.)),
                 });
             }
-            e.toggle_annotate(cx);
+            e.annotate_with_agents(cx);
         })
     });
     pump(&mut cx, 500);

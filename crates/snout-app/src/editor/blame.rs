@@ -683,10 +683,12 @@ impl EditorPanel {
         self.set_annotations(shown, cx);
     }
 
-    /// Annotate with Agents: the same column (with no Git, only the agents' lines).
-    pub fn toggle_annotate(&mut self, cx: &mut Context<Self>) {
-        let shown = !self.blame.shown;
-        self.set_annotations(shown, cx);
+    /// Annotate with Agents: opens the same column (with no Git, only the agents' lines).
+    /// Close Annotations hides it.
+    pub fn annotate_with_agents(&mut self, cx: &mut Context<Self>) {
+        if !self.blame.shown {
+            self.set_annotations(true, cx);
+        }
     }
 
     /// Show or hide the column.
@@ -1107,7 +1109,8 @@ impl EditorPanel {
     }
 
     /// The gutter's right-click menu: Annotate with Git Blame (Close Annotations while it
-    /// shows; greyed out, with the reason, outside Git), and the breakpoint's condition.
+    /// shows; greyed out, with the reason, outside Git), Annotate with Agents while it is
+    /// hidden, and the breakpoint's condition.
     pub fn open_gutter_menu(
         &mut self,
         at: Point<Pixels>,
@@ -1147,11 +1150,16 @@ impl EditorPanel {
                         )
                         .item(PopupMenuItem::label(why)),
                 };
-                let menu = menu.item(action_item(
-                    ts!("cmd-annotate-with-agents"),
-                    IconName::UserPen,
-                    Box::new(crate::claude_ide::AnnotateWithAgents),
-                ));
+                // The column already holds the agents' lines.
+                let menu = if shown {
+                    menu
+                } else {
+                    menu.item(action_item(
+                        ts!("cmd-annotate-with-agents"),
+                        IconName::UserPen,
+                        Box::new(crate::claude_ide::AnnotateWithAgents),
+                    ))
+                };
                 match line.filter(|_| breakpoints) {
                     Some(l) => menu.separator().item(action_item(
                         ts!("editor-breakpoint-condition"),
