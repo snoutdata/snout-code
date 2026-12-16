@@ -687,6 +687,17 @@ pub fn project_opened(path: &Path, cx: &mut App) {
     cx.global_mut::<Remote>().opened(RemoteProject { host: name, path: path.to_owned() });
 }
 
+/// The project on the window's connection was closed: the next start opens none, as a
+/// local Close Project does.
+pub fn project_closed(cx: &mut App) {
+    if cx.try_global::<Remote>().is_none_or(|r| r.connection.is_none() || r.recents.last.is_none()) {
+        return;
+    }
+    let r = cx.global_mut::<Remote>();
+    r.recents.last = None;
+    r.save_recents();
+}
+
 /// A remote project could not be opened: if it was the one to open again at start, stop
 /// trying, so the next start opens this machine's project.
 pub fn forget_last(p: &RemoteProject, cx: &mut App) {
@@ -816,6 +827,27 @@ mod tests {
             project_opened(&web.path, cx);
             assert_eq!(Recents::load(&dir).last.as_ref(), Some(&web));
             assert_eq!(Recents::load(&dir).projects, vec![web.clone(), hub.clone()]);
+        });
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Closing the project on the connection: the next start opens none, and the project
+    /// stays among the recent ones. With no connection, nothing changes.
+    #[gpui::test]
+    fn a_project_closed_on_the_connection_is_not_opened_at_the_next_start(cx: &mut gpui::TestAppContext) {
+        let dir = crate::tests::scratch_dir("remote-last-closed");
+        let hub = RemoteProject { host: "devbox".into(), path: "/home/me/hub".into() };
+        cx.update(|cx| {
+            cx.set_global(Remote { main_store: Some(Store::at(dir.join("settings.json"))), ..Default::default() });
+            cx.global_mut::<Remote>().opened(hub.clone());
+            project_closed(cx);
+            assert_eq!(Recents::load(&dir).last.as_ref(), Some(&hub), "no connection, nothing changes");
+            cx.global_mut::<Remote>().connection =
+                Some(Connection { name: "devbox".into(), host: None, status: Status::Connected });
+            project_closed(cx);
+            assert_eq!(Recents::load(&dir).last, None);
+            assert_eq!(Recents::load(&dir).projects, vec![hub.clone()]);
+            assert_eq!(to_restore(false, cx), None);
         });
         let _ = std::fs::remove_dir_all(dir);
     }

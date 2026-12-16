@@ -2558,7 +2558,7 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &crate::claude_ide::AnnotateWithAgents, w, cx| {
                 if let Some(e) = this.active_editor(w, cx) {
-                    e.update(cx, |e, cx| e.toggle_annotate(cx));
+                    e.update(cx, |e, cx| e.annotate_with_agents(cx));
                 }
             }))
             .on_action(cx.listener(|this, _: &crate::claude_ide::ShowAgentChanges, w, cx| {

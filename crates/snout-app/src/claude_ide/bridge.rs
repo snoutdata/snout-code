@@ -277,6 +277,9 @@ pub fn start(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace
     });
     // The lock file goes when the app quits (the quit waits a moment for it).
     let quit = cx.on_app_quit(|ws, cx| {
+        if let Some(root) = ws.claude.as_ref().and_then(|b| b.root.clone()) {
+            keep_ledger_now(ws, &root, cx);
+        }
         let gone = ws.claude.as_mut().map(|b| b.server.stop());
         cx.background_executor().spawn(async move {
             if let Some(gone) = gone {
@@ -746,14 +749,19 @@ fn tick(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     follow_watched(ws, window, cx);
     // The lock file names the project open now.
     let root = ws.model.read(cx).project_root();
-    if let Some(b) = ws.claude.as_mut()
-        && b.root != root
-    {
+    if let Some(old) = ws.claude.as_ref().filter(|b| b.root != root).map(|b| b.root.clone()) {
+        // The project before keeps its ledger now: it goes from memory next.
+        if let Some(old) = &old {
+            keep_ledger_now(ws, old, cx);
+        }
+        let Some(b) = ws.claude.as_mut() else { return };
         b.root = root.clone();
+        b.ledger_since = None;
         b.server.set_folders(&root.iter().cloned().collect::<Vec<_>>());
         changes_of(ws, cx).update(cx, |c, _| {
             c.root = root.clone();
             c.ledger = Default::default();
+            c.ledger_changed = false;
         });
         if let Some(root) = &root {
             restore_ledger(ws, root, cx);
@@ -1438,15 +1446,28 @@ fn note_edit(
 
 /// An editor's lines moved with what was typed there: the ledger takes them.
 pub fn take_lines(ws: &mut Workspace, editor: &Entity<EditorPanel>, cx: &mut Context<Workspace>) {
+    let changes = changes_of(ws, cx);
     let (path, owners) = {
         let e = editor.read(cx);
+        // Lines carried from an older record (a newer edit not taken yet) would wipe it.
+        let current = changes.read(cx).ledger.files.get(&e.path).map(|o| o.lines.clone());
+        let behind = match (&e.agent_seen, &current) {
+            (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+            (None, None) => false,
+            _ => true,
+        };
+        if e.live.is_some() || behind {
+            return;
+        }
         (e.path.clone(), e.agent_lines.clone())
     };
     let Some(owners) = owners else { return };
-    changes_of(ws, cx).update(cx, |c, _| {
+    let lines = owners.lines.clone();
+    changes.update(cx, |c, _| {
         c.ledger.take(&path, owners);
         c.ledger_changed = true;
     });
+    editor.update(cx, |e, _| e.agent_seen = Some(lines));
 }
 
 /// How long the ledger waits after a change before it is kept.
@@ -1473,15 +1494,29 @@ fn keep_ledger(ws: &mut Workspace, cx: &mut Context<Workspace>) {
         c.ledger.to_saved(&root)
     });
     let file = super::ledger::saved_path(&dir, &root);
-    cx.background_executor()
-        .spawn(async move {
-            let Ok(text) = serde_json::to_string(&saved) else { return };
-            if let Some(parent) = file.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let _ = std::fs::write(&file, text);
-        })
-        .detach();
+    cx.background_executor().spawn(async move { write_ledger(&file, &saved) }).detach();
+}
+
+/// Keep the ledger of `root` straight away, if it changed: the project closes, the app quits.
+fn keep_ledger_now(ws: &mut Workspace, root: &Path, cx: &mut Context<Workspace>) {
+    let Some(dir) = ws.model.read(cx).store_dir() else { return };
+    let changes = changes_of(ws, cx);
+    if !changes.read(cx).ledger_changed {
+        return;
+    }
+    let saved = changes.update(cx, |c, _| {
+        c.ledger_changed = false;
+        c.ledger.to_saved(root)
+    });
+    write_ledger(&super::ledger::saved_path(&dir, root), &saved);
+}
+
+fn write_ledger(file: &Path, saved: &super::ledger::Saved) {
+    let Ok(text) = serde_json::to_string(saved) else { return };
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(file, text);
 }
 
 /// Take back the project's ledger kept by an earlier run: a file's lines only if the file
@@ -1753,16 +1788,30 @@ pub fn sync_bases(ws: &mut Workspace, cx: &mut Context<Workspace>) {
                 e.claude_agent = agent;
                 cx.notify();
             }
-            let same = match (&e.agent_lines, &owners) {
-                (Some(a), Some(b)) => Arc::ptr_eq(&a.lines, &b.lines) || a.text.as_str() != b.text.as_str(),
+            let fresh = owners.as_ref().map(|o| o.lines.clone());
+            let seen = match (&e.agent_seen, &fresh) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
                 (None, None) => true,
                 _ => false,
             };
-            if !same || !Arc::ptr_eq(&e.agent_edits, &edits) {
-                // The ledger's record, unless the tab has moved on from the text it is for.
-                if owners.as_ref().is_none_or(|o| o.text.as_str() == e.text(cx)) {
-                    e.agent_lines = owners;
+            // A newer record of the ledger's: the tab takes it once it holds the text it is
+            // for, or carries it over its unsaved typing. Mid-play or mid-reload, it waits.
+            if !seen && e.live.is_none() {
+                // Lengths first: a tab left waiting would copy its text every tick.
+                let len = e.state.read(cx).text().len();
+                let take = match &owners {
+                    None => Some(None),
+                    Some(o) if o.text.len() == len && o.text.as_str() == e.text(cx) => Some(Some(o.clone())),
+                    Some(o) if o.text.as_str() == e.saved_text() => Some(Some(o.to(&e.text(cx)))),
+                    Some(_) => None,
+                };
+                if let Some(lines) = take {
+                    e.agent_lines = lines;
+                    e.agent_seen = fresh;
+                    cx.notify();
                 }
+            }
+            if !Arc::ptr_eq(&e.agent_edits, &edits) {
                 e.agent_edits = edits;
                 cx.notify();
             }

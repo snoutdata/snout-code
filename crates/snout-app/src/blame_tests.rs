@@ -406,5 +406,13 @@ fn a_folder_without_git_says_why_annotate_does_nothing(cx: &mut TestAppContext) 
     });
     pump(cx, 50);
     assert!(cx.update(|_, cx| e.read(cx).context.is_open()));
+    // Annotate with Agents still opens the column (the agents' lines only), and asked again
+    // leaves it open; Close Annotations hides it.
+    cx.update(|_, cx| e.update(cx, |e, cx| e.annotate_with_agents(cx)));
+    assert!(cx.update(|_, cx| e.read(cx).blame.shown));
+    cx.update(|_, cx| e.update(cx, |e, cx| e.annotate_with_agents(cx)));
+    assert!(cx.update(|_, cx| e.read(cx).blame.shown), "still open");
+    cx.update(|_, cx| e.update(cx, |e, cx| e.toggle_blame(cx)));
+    assert!(cx.update(|_, cx| !e.read(cx).blame.shown), "closed");
     let _ = std::fs::remove_dir_all(dir);
 }

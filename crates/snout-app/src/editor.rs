@@ -391,6 +391,8 @@ pub struct EditorPanel {
     /// Who wrote which lines this session (the ledger's record of this file, carried along as
     /// the text changes here), and the ledger's edits it points into.
     pub agent_lines: Option<crate::claude_ide::ledger::Owners>,
+    /// The ledger's record of this file the tab last took (its lines).
+    pub agent_seen: Option<Arc<Vec<Option<u32>>>>,
     pub agent_edits: Arc<Vec<crate::claude_ide::ledger::EditRecord>>,
     /// The agents' lane in the gutter as drawn last: each run's lines, its edit, where.
     agent_painted: Rc<RefCell<Vec<claude::LanePainted>>>,
@@ -638,6 +640,7 @@ impl EditorPanel {
             touched: false,
             pinned: false,
             agent_lines: None,
+            agent_seen: None,
             agent_edits: Arc::new(Vec::new()),
             agent_painted: Default::default(),
             agent_card: None,
@@ -890,6 +893,7 @@ impl EditorPanel {
             cx.notify();
         }
         let owners = self.agent_lines.clone();
+        let started = owners.clone();
         let (blamed, decl_lang) = self.blame_for_diff(cx);
         if head.is_none() && base.is_none() && owners.is_none() && blamed.is_none() {
             return;
@@ -914,7 +918,8 @@ impl EditorPanel {
             let _ = this.update(cx, |this, cx| {
                 if this.revision == revision {
                     this.blame_settled(map, decls, rope);
-                    if let Some(o) = owners {
+                    // Not if the tab took other lines meanwhile (a newer record of the ledger's).
+                    if let Some(o) = owners.filter(|_| same_lines(&this.agent_lines, &started)) {
                         let moved = this.agent_lines.as_ref().is_some_and(|c| !Arc::ptr_eq(&c.text, &o.text));
                         this.agent_lines = Some(o);
                         if moved {
@@ -1768,6 +1773,15 @@ pub fn saved_view(state: &PanelState) -> Option<(u32, u32, f32)> {
             Some((n("line")?, n("column").unwrap_or(0), scroll.max(0.)))
         }
         _ => None,
+    }
+}
+
+/// The same record of who wrote which lines (or none on both).
+fn same_lines(a: &Option<crate::claude_ide::ledger::Owners>, b: &Option<crate::claude_ide::ledger::Owners>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Arc::ptr_eq(&a.lines, &b.lines) && Arc::ptr_eq(&a.text, &b.text),
+        (None, None) => true,
+        _ => false,
     }
 }
 
