@@ -1671,6 +1671,7 @@ impl Model {
         self.project_side = None;
         self.project = None;
         self.settings.current = None;
+        crate::remote::project_closed(cx);
         self.github_url = None;
         self.selected.clear();
         self.anchor = None;
