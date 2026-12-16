@@ -1219,6 +1219,53 @@ fn the_file_tree_lists_the_repository_follows_the_disk_and_opens_files(cx: &mut 
     let _ = std::fs::remove_dir_all(repo);
 }
 
+/// A remote connection lost and reconnected by hand: folders read meanwhile failed and the
+/// watch missed the changes, so the tree reads every folder again once it is back.
+#[gpui::test]
+fn the_file_tree_reads_its_folders_again_when_the_remote_connection_comes_back(cx: &mut TestAppContext) {
+    use crate::remote::{Connection, Remote};
+    use snout_remote::Status;
+    let repo = demo_repo("tree-reconnect");
+    let (model, ws, cx) = open(cx, with_repo(&repo));
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.show_activity(Activity::Project, w, cx)));
+    cx.run_until_parked();
+    let tree = cx.update(|_, cx| ws.read(cx).side.read(cx).files.clone());
+    let listed = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| tree.update(cx, |t, cx| t.rows(cx)).iter().any(|(e, _)| e.path.ends_with("later.rs")))
+    };
+    let pump = |cx: &mut VisualTestContext| {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        cx.executor().advance_clock(std::time::Duration::from_millis(200));
+        cx.run_until_parked();
+    };
+    let set = |status: Status, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            cx.default_global::<Remote>().connection = Some(Connection { name: "devbox".into(), host: None, status })
+        });
+        cx.run_until_parked();
+    };
+    set(Status::Connected, cx);
+    assert!(cx.update(|_, cx| tree.update(cx, |t, cx| t.rows(cx))).len() > 1, "the tree is listed");
+    // The watch is gone with the connection: a file made meanwhile is not seen.
+    cx.update(|_, cx| tree.update(cx, |t, _| t.drop_watcher()));
+    std::fs::write(repo.join("later.rs"), "").unwrap();
+    set(Status::Lost("timed out".into()), cx);
+    for _ in 0..5 {
+        pump(cx);
+    }
+    assert!(!listed(cx), "nothing reads the folder again while the connection is lost");
+    set(Status::Connected, cx);
+    for _ in 0..100 {
+        pump(cx);
+        if listed(cx) {
+            break;
+        }
+    }
+    assert!(listed(cx), "the folder is read again once the connection is back");
+    let _ = model;
+    let _ = std::fs::remove_dir_all(repo);
+}
+
 #[test]
 fn search_lists_matches_fuzzily_and_finds_text() {
     use crate::search::{go_to_file, list_files};

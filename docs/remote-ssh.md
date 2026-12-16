@@ -99,6 +99,8 @@ Builds, programs, the program you debug, terminals and the engine keep running o
 
 After two minutes of trying, SnoutCode stops and says **The connection to devbox is lost**. Click **Reconnect** in the status bar or in the Project tool window (which says **The connection is lost** in place of the files), or choose it from the host's menu in the title bar.
 
+To try this without waiting two minutes, start SnoutCode with `SNOUT_REMOTE_GIVE_UP_SECS` set to fewer seconds, for example `SNOUT_REMOTE_GIVE_UP_SECS=5`.
+
 ## Disconnect
 
 Choose File ▸ Close Remote Connection, or **Close Remote Connection** in the host's menu. The window opens again on your Mac, and the next start stays on your Mac.

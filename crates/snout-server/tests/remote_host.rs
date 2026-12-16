@@ -310,6 +310,36 @@ fn a_connection_that_cannot_come_back_is_lost_and_calls_fail_at_once() {
 }
 
 #[test]
+fn a_watch_carries_on_after_a_lost_connection_is_reconnected_by_hand() {
+    let f = fixture();
+    let host = &f.host;
+    let root = f.local.home.join("w");
+    host.create_dir_all(&root).unwrap();
+    let watcher = host.watch(&root).unwrap();
+    f.local.refuse.store(true, Ordering::SeqCst);
+    f.local.kill_proxy();
+    wait_until("the connection to be lost", Duration::from_secs(10), || matches!(host.status(), Status::Lost(_)));
+    // Longer than the watch's retry, so a watch that gave up on Lost is gone by now.
+    std::thread::sleep(Duration::from_secs(1));
+    f.local.refuse.store(false, Ordering::SeqCst);
+    host.reconnect();
+    wait_until("the reconnect", Duration::from_secs(10), || host.status() == Status::Connected);
+
+    // The watch is back, saying anything may have changed, and then follows the disk again.
+    let rescan = watcher.events.recv_timeout(Duration::from_secs(10)).expect("the watch is back");
+    assert_eq!((rescan.kind, rescan.paths), (WatchKind::Other, vec![root.clone()]));
+    host.write(&root.join("after.txt"), b"x").unwrap();
+    let start = Instant::now();
+    let mut seen = false;
+    while !seen && start.elapsed() < Duration::from_secs(10) {
+        if let Ok(e) = watcher.events.recv_timeout(Duration::from_millis(200)) {
+            seen = e.kind != WatchKind::Access && e.paths.iter().any(|p| p.ends_with("after.txt"));
+        }
+    }
+    assert!(seen, "the file made after the reconnect is seen");
+}
+
+#[test]
 fn a_connection_dropped_by_hand_comes_back_and_calls_wait_for_it() {
     let f = fixture();
     let host = &f.host;

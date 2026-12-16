@@ -142,6 +142,8 @@ pub struct FileTree {
     reading: HashSet<PathBuf>,
     watcher: Option<snout_host::Watcher>,
     host: HostRef,
+    /// The remote connection's state when last seen, to read every folder again once it is back.
+    connection: Option<snout_remote::Status>,
     _watch: Option<gpui::Task<()>>,
 }
 
@@ -156,6 +158,7 @@ impl FileTree {
         })
         .detach();
         cx.observe_global::<crate::claude_ide::AgentFiles>(|_, cx| cx.notify()).detach();
+        cx.observe_global::<crate::remote::Remote>(|this, cx| this.follow_connection(cx)).detach();
         // The watcher runs on its own thread; look for what it saw on a short timer.
         cx.spawn(async move |this, cx| {
             loop {
@@ -179,6 +182,7 @@ impl FileTree {
             reading: HashSet::new(),
             watcher: None,
             host: crate::host::host(cx),
+            connection: crate::remote::connection(cx).map(|(_, s)| s),
             _watch: None,
         };
         this.set_root(root, cx);
@@ -276,6 +280,22 @@ impl FileTree {
         }
     }
 
+    /// A remote connection back from a drop: folders read meanwhile may have failed (and show
+    /// empty), and changes were missed, so read every folder again.
+    fn follow_connection(&mut self, cx: &mut Context<Self>) {
+        use snout_remote::Status;
+        let now = crate::remote::connection(cx).map(|(_, s)| s);
+        if now == self.connection {
+            return;
+        }
+        let was = std::mem::replace(&mut self.connection, now);
+        if self.connection == Some(Status::Connected)
+            && matches!(was, Some(Status::Lost(_) | Status::Reconnecting { .. }))
+        {
+            self.reload(cx);
+        }
+    }
+
     /// Read every folder again.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         self.stale.extend(self.listing.keys().cloned());
@@ -308,6 +328,12 @@ impl FileTree {
             .detach();
         }
         known.cloned().unwrap_or_default()
+    }
+
+    /// Stop following the disk, as a watch dead with its connection does.
+    #[cfg(test)]
+    pub fn drop_watcher(&mut self) {
+        self.watcher = None;
     }
 
     pub fn toggle(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
