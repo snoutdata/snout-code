@@ -320,6 +320,8 @@ pub enum EditorEvent {
     Git(GitRequest),
     /// A jump within the file left the caret's place (Navigate ▸ Back comes back to it).
     Jumped(Position),
+    /// A link in the Markdown preview leads to this file.
+    OpenLink(PathBuf),
 }
 
 pub struct EditorPanel {

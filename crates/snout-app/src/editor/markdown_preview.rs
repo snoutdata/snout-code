@@ -31,6 +31,77 @@ pub fn is_markdown(path: &std::path::Path) -> bool {
         .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "md" | "markdown" | "mdown" | "mkd"))
 }
 
+/// Where a link in the preview leads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinkTarget {
+    /// An address for the system to open (a web page, a mail address).
+    Web(String),
+    /// A file, to open in a tab.
+    File(std::path::PathBuf),
+    /// A heading of the same file: nowhere to go.
+    Here,
+}
+
+/// Where `href`, a link of a Markdown file in `dir`, leads. A path is the file's
+/// neighbour unless it is absolute; what follows `#` or `?` names a place in the file.
+pub fn link_target(dir: &std::path::Path, href: &str) -> LinkTarget {
+    use std::path::{Component, Path, PathBuf};
+    let href = href.trim();
+    let scheme = href.split_once(':').map(|(s, _)| s).filter(|s| {
+        // One letter is a drive, not a scheme.
+        s.len() > 1
+            && s.starts_with(|c: char| c.is_ascii_alphabetic())
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    });
+    let path = match scheme {
+        Some(s) if s.eq_ignore_ascii_case("file") => href[s.len() + 1..].trim_start_matches("//"),
+        Some(_) => return LinkTarget::Web(href.to_owned()),
+        None => href,
+    };
+    let path = path.split(['#', '?']).next().unwrap_or(path);
+    if path.is_empty() {
+        return LinkTarget::Here;
+    }
+    let path = percent_decoded(path);
+    let path = Path::new(&path);
+    let path = if path.is_absolute() { path.to_path_buf() } else { dir.join(path) };
+    // The same file by any spelling is one tab: `..` and `.` are taken out.
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(part);
+                }
+            }
+            part => out.push(part),
+        }
+    }
+    LinkTarget::File(out)
+}
+
+/// `text` with its `%20` and the like as the characters they stand for.
+fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = (bytes[i] == b'%').then(|| bytes.get(i + 1..i + 3)).flatten();
+        match hex.and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(b) => {
+                out.push(b);
+                i += 3;
+            }
+            None => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 impl EditorPanel {
     /// ⇧⌘V: the preview in place of the text, or the text again.
     pub fn toggle_markdown_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -133,6 +204,7 @@ impl EditorPanel {
         let source = self.md_source(cx);
         // Images by relative paths are the file's neighbours.
         let dir = self.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+        let link_dir = dir.clone();
         let images = move |uri: &gpui::SharedUri| -> gpui::ImageSource {
             let s = uri.as_ref();
             if s.contains("://") || s.starts_with("data:") {
@@ -142,6 +214,8 @@ impl EditorPanel {
             let path = if path.is_absolute() { path.to_path_buf() } else { dir.join(path) };
             gpui::ImageSource::from(path)
         };
+        // A link to a file opens it in a tab; only a web address goes to the system.
+        let editor = cx.weak_entity();
         div()
             .id("markdown-preview")
             .debug_selector(|| "markdown-preview".into())
@@ -161,6 +235,13 @@ impl EditorPanel {
                     .selectable(true)
                     .scrollable(true)
                     .image_source(images)
+                    .on_link_click(move |href, _, _, cx| match link_target(&link_dir, href) {
+                        LinkTarget::Web(url) => cx.open_url(&url),
+                        LinkTarget::File(path) => {
+                            let _ = editor.update(cx, |_, cx| cx.emit(super::EditorEvent::OpenLink(path)));
+                        }
+                        LinkTarget::Here => {}
+                    })
                     .size_full(),
             )
             .into_any_element()
@@ -177,5 +258,31 @@ mod tests {
         assert!(is_markdown(std::path::Path::new("/p/notes.MARKDOWN")));
         assert!(!is_markdown(std::path::Path::new("/p/A.java")));
         assert!(!is_markdown(std::path::Path::new("/p/md")));
+    }
+
+    #[test]
+    fn a_link_to_a_file_is_the_files_neighbour() {
+        let dir = std::path::Path::new("/p/docs/reviews");
+        let file = |p: &str| LinkTarget::File(p.into());
+        assert_eq!(link_target(dir, "PLAN.md"), file("/p/docs/reviews/PLAN.md"));
+        assert_eq!(
+            link_target(dir, "../policies/Incident%20Response.md#scope"),
+            file("/p/docs/policies/Incident Response.md")
+        );
+        assert_eq!(link_target(dir, "./a/../b.md?x=1"), file("/p/docs/reviews/b.md"));
+        assert_eq!(link_target(dir, "/etc/hosts"), file("/etc/hosts"));
+        assert_eq!(link_target(dir, "file:///p/a%C3%A9.md"), file("/p/a\u{e9}.md"));
+        assert_eq!(link_target(dir, "100%.md"), file("/p/docs/reviews/100%.md"));
+    }
+
+    #[test]
+    fn a_web_address_goes_to_the_system_and_a_heading_nowhere() {
+        let dir = std::path::Path::new("/p");
+        assert_eq!(link_target(dir, "https://example.com/a#b"), LinkTarget::Web("https://example.com/a#b".into()));
+        assert_eq!(
+            link_target(dir, "mailto:someone@example.com"),
+            LinkTarget::Web("mailto:someone@example.com".into())
+        );
+        assert_eq!(link_target(dir, "#open"), LinkTarget::Here);
     }
 }

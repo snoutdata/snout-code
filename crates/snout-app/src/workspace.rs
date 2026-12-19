@@ -1148,6 +1148,10 @@ impl Workspace {
                         cx.notify();
                     }
                 }
+                EditorEvent::OpenLink(path) => {
+                    let action = Action::OpenFile(path.clone(), None);
+                    this.model.update(cx, |m, cx| m.handle(action, cx));
+                }
                 EditorEvent::Git(r) => {
                     use crate::editor::GitRequest;
                     let action = match r.clone() {

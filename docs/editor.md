@@ -199,6 +199,7 @@ A Markdown file (`.md`) can show its text rendered as it reads: headings, lists,
 - The preview follows the text as you type, before you save.
 - You can select and copy text in the preview.
 - Images given by a relative path, such as `![](images/chart.png)`, are read from beside the file.
+- Click a link to another file, such as `[the plan](plans/plan.md)`, to open that file in a tab. A relative path starts from the folder of the file you are reading. A web address opens in your browser.
 
 ![A Markdown file and its preview, side by side](images/editor-markdown-preview.png)
 
