@@ -747,10 +747,12 @@ fn serve_api(stream: &mut TcpStream, req: &Request, ask: &Ask) {
 fn call_api(name: &str, arguments: Value, ask: &Ask) -> super::api::Answer {
     use super::api::{self, Answer};
     let (reply, answer) = super::server::Reply::channel();
+    // A call may be asked to wait for a run to end first (getTestResults).
+    let asked = arguments["wait"].as_u64().unwrap_or(0).min(super::capabilities::run::MAX_WAIT_S);
     ask(super::server::Call { client: super::server::API_CLIENT, name: name.to_owned(), arguments, reply });
     // A change may wait for the user's answer.
     let change = super::capabilities::find(name).is_some_and(|c| c.effect == super::capabilities::Effect::Change);
-    match answer.recv_timeout(if change { ASK_WAIT } else { API_WAIT }) {
+    match answer.recv_timeout(if change { ASK_WAIT } else { API_WAIT + Duration::from_secs(asked) }) {
         Ok(message) => api::answer(&message),
         Err(_) => Answer::error("504 Gateway Timeout", "the editor did not answer"),
     }

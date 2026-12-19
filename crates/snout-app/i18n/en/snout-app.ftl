@@ -1845,6 +1845,7 @@ tests-last-10-runs = Last 10 runs
 tests-flaky-2 = Flaky
 tests-finding-the-tests = Finding the tests…
 tests-no-test-matches-the-filter = No test matches the filter.
+tests-starting = Starting { $what }…
 tests-no-tests-yet-run-them-or-add-a = No tests yet. Run them, or add a spec file.
 tests-failed-in = Failed in { $project }
 tests-flaky-in = Flaky in { $project }
@@ -1913,6 +1914,10 @@ tests-count-flaky = { $count ->
 tests-count-skipped = { $count ->
     [one] { $count } skipped
    *[other] { $count } skipped
+    }
+tests-count-stopped = { $count ->
+    [one] { $count } stopped
+   *[other] { $count } stopped
     }
 tests-flaky-3 = , { $flaky } flaky
 

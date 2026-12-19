@@ -264,6 +264,11 @@ impl PwTests {
         self.live.and_then(|id| self.runs.read(cx).session(id)).is_some_and(|s| s.running())
     }
 
+    /// What the run in front runs (a spec's name, all the tests), while it runs.
+    pub fn running_title(&self, cx: &App) -> Option<String> {
+        self.live.and_then(|id| self.runs.read(cx).session(id)).filter(|s| s.running()).map(|s| s.title.clone())
+    }
+
     /// Whether the run in front never got to a test (see [`did_not_start`]).
     pub fn did_not_start(&self, cx: &App) -> bool {
         self.live.and_then(|id| self.runs.read(cx).session(id)).is_some_and(did_not_start)
@@ -321,7 +326,10 @@ impl PwTests {
             projects.iter().filter_map(|p| self.cell(row, p, cx)).map(|(s, ms, _)| (s, ms)).collect();
         match self.filter {
             Filter::All => true,
-            Filter::Failed => cells.iter().any(|(s, _)| matches!(s, State::Failed | State::Interrupted)),
+            Filter::Failed => {
+                let stopped = self.run(cx).is_some_and(Run::was_stopped);
+                cells.iter().any(|(s, _)| *s == State::Failed || *s == State::Interrupted && !stopped)
+            }
             Filter::Flaky => {
                 cells.iter().any(|(s, _)| *s == State::Flaky)
                     || projects.iter().any(|p| self.history.flaky_rate(&cell_key(p, &row.key)).is_some())
@@ -363,14 +371,41 @@ impl PwTests {
     /// Run `scope`, headed when Watch is on; in a suite of Vitest or Jest when that is where
     /// runs go.
     pub fn start(&mut self, scope: Scope, cx: &mut Context<Self>) {
-        self.tab = Tab::Live;
-        self.ended_note = None;
         if let Some(suite) = self.unit(cx) {
             self.start_in(suite, scope, cx);
             return;
         }
+        self.start_playwright(scope, cx);
+    }
+
+    /// Run `scope` with Playwright, whichever suite is picked.
+    pub fn start_playwright(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        self.tab = Tab::Live;
+        self.ended_note = None;
         let options = self.options();
         self.runs.update(cx, |r, cx| r.start_playwright(scope, options, cx));
+    }
+
+    /// Run `scope` (`file`, or a test in it) with that file's runner, as its gutter icons do:
+    /// Playwright's in a Playwright project, else its package's, not the suite picked.
+    pub fn start_file(&mut self, file: PathBuf, scope: Scope, cx: &mut Context<Self>) {
+        let host = crate::host::host(cx);
+        let project = self.project.clone();
+        let find = cx.background_executor().spawn(async move {
+            let stop = project.as_deref();
+            if crate::playwright::root_of(&*host, &file, stop).is_some() {
+                return None;
+            }
+            stop.and_then(|root| crate::jstest::suite_of(&*host, &file, root))
+        });
+        cx.spawn(async move |this, cx| {
+            let suite = find.await;
+            let _ = this.update(cx, |t, cx| match suite {
+                Some(suite) => t.start_in(suite, scope, cx),
+                None => t.start_playwright(scope, cx),
+            });
+        })
+        .detach();
     }
 
     /// Run `scope` in `suite` (Vitest's, Jest's or Cypress's).

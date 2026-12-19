@@ -690,8 +690,13 @@ pub(crate) mod running {
         run.apply(&json!({ "e": "testBegin", "id": "b2", "retry": 0, "worker": 1 }));
         run.finish();
         assert_eq!(run.state_of("b2"), State::Interrupted);
+        // Cut short by a crash: failed, as before.
         let c = run.counts();
-        assert_eq!((c.passed, c.failed, c.flaky, c.skipped, c.done), (1, 2, 1, 0, 4));
+        assert_eq!((c.passed, c.failed, c.flaky, c.skipped, c.stopped, c.done), (1, 2, 1, 0, 0, 4));
+        // Stopped by the user: stopped, not failed; a rerun of the failures still takes it.
+        run.stopped_by_hand = true;
+        let c = run.counts();
+        assert_eq!((c.passed, c.failed, c.flaky, c.skipped, c.stopped, c.done), (1, 1, 1, 0, 1, 4));
         assert_eq!(run.failures().iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["b1", "b2"]);
     }
 

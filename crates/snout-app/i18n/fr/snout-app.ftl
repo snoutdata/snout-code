@@ -1852,6 +1852,7 @@ tests-last-10-runs = 10 dernières
 tests-flaky-2 = Instable
 tests-finding-the-tests = Recherche des tests…
 tests-no-test-matches-the-filter = Aucun test ne correspond au filtre.
+tests-starting = Démarrage de { $what }…
 tests-no-tests-yet-run-them-or-add-a = Pas encore de tests. Exécutez-les ou ajoutez un fichier de spec.
 tests-failed-in = Échec dans { $project }
 tests-flaky-in = Instable dans { $project }
@@ -1920,6 +1921,10 @@ tests-count-flaky = { $count ->
 tests-count-skipped = { $count ->
     [one] { $count } ignoré
    *[other] { $count } ignorés
+    }
+tests-count-stopped = { $count ->
+    [one] { $count } arrêté
+   *[other] { $count } arrêtés
     }
 tests-flaky-3 = , { $flaky ->
     [one] { $flaky } instable
