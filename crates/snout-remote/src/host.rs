@@ -6,11 +6,11 @@
 //! after); once it gives up the host is [`Status::Lost`] and calls fail at once until
 //! [`RemoteHost::reconnect`]. Processes and terminals live in the server's daemon, so they
 //! keep running meanwhile: their streams attach again on the new connection and carry on
-//! where they were (output waits on the server). A file watch starts again and reports a
-//! change at its root, since what happened in between is unknown. TCP tunnels end; a port
-//! forwarded back to the app ([`Host::forward_to_app`]) stays, the server keeping its
-//! listener, and so does one forwarded to the host ([`Host::forward_to_host`]), whose
-//! connections each take a tunnel of their own.
+//! where they were (output waits on the server). A file watch starts again, after a
+//! Reconnect by hand too, and reports a change at its root, since what happened in between
+//! is unknown. TCP tunnels end; a port forwarded back to the app ([`Host::forward_to_app`])
+//! stays, the server keeping its listener, and so does one forwarded to the host
+//! ([`Host::forward_to_host`]), whose connections each take a tunnel of their own.
 //!
 //! Calls that can be repeated without harm (reads, metadata, listings, writes of a whole
 //! file) are made again on the new connection when the connection dropped under them;
@@ -709,7 +709,8 @@ fn forward_watch(
                             watch = w;
                             break;
                         }
-                        Err(_) if matches!(link.status(), Status::Lost(_) | Status::Closed) => return,
+                        // Lost waits for a Reconnect by hand; only a close ends the watch.
+                        Err(_) if link.status() == Status::Closed => return,
                         Err(_) => std::thread::sleep(Duration::from_millis(500)),
                     }
                 }

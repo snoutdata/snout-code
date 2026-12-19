@@ -29,6 +29,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// The environment variable [`Backoff::default`] reads: seconds of failed reconnects before
+/// the connection is given up as lost (to try a lost connection without a long wait).
+pub const GIVE_UP_ENV: &str = "SNOUT_REMOTE_GIVE_UP_SECS";
+
 /// How [`RemoteSession`] retries a lost connection.
 #[derive(Debug, Clone)]
 pub struct Backoff {
@@ -43,7 +47,9 @@ impl Default for Backoff {
         Backoff {
             first: Duration::from_millis(250),
             max: Duration::from_secs(10),
-            give_up_after: Duration::from_secs(120),
+            give_up_after: Duration::from_secs(
+                std::env::var(GIVE_UP_ENV).ok().and_then(|v| v.trim().parse().ok()).filter(|s| *s > 0).unwrap_or(120),
+            ),
         }
     }
 }
