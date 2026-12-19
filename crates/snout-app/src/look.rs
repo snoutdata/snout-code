@@ -84,8 +84,9 @@ pub fn vseparator(p: &Palette) -> Div {
     div().flex_none().px(px(3.)).h(px(22.)).flex().items_center().child(div().w(px(1.)).h(px(20.)).bg(p.border))
 }
 
-/// Text the mouse selects, as in the editor: a drag, a double click (a word) or a triple
-/// click (a line), across the texts next to it too, and ⌘C copies it. It looks and lays out
+/// Content the user may want to copy (a message, a commit's details, an error): the mouse
+/// selects it as in the editor, a drag, a double click (a word) or a triple click (a line),
+/// across the texts next to it too, and ⌘C copies it. Chrome uses [`label`]. It looks and lays out
 /// as plain text, in the style it inherits. Its id is where it is called from and what it
 /// says, so it keeps its selection from frame to frame.
 #[track_caller]
@@ -98,10 +99,14 @@ pub fn text(text: impl Into<SharedString>) -> gpui_base::SelectableText {
     gpui_base::SelectableText::new(ElementId::NamedInteger("text".into(), h.finish()), text)
 }
 
+/// Chrome the mouse does not select: a button, a title, a count, a row a click acts on, a hint.
+pub fn label(text: impl Into<SharedString>) -> SharedString {
+    text.into()
+}
+
 /// A pane's title.
-#[track_caller]
 pub fn title(s: impl Into<SharedString>) -> Div {
-    div().flex_none().whitespace_nowrap().child(text(s))
+    div().flex_none().whitespace_nowrap().child(label(s))
 }
 
 /// Weak (dimmed) text.

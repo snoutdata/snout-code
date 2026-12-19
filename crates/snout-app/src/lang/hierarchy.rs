@@ -330,7 +330,7 @@ impl Render for HierarchyWindow {
             .child(switch(second, cx))
             .child(div().flex_1())
             .when_some(title, |d, t| {
-                d.child(div().text_color(p.weak()).whitespace_nowrap().child(crate::look::text(t)))
+                d.child(div().text_color(p.weak()).whitespace_nowrap().child(crate::look::label(t)))
             });
         let rows = Rc::new(self.visible());
         let nodes = Rc::new(self.nodes.clone());

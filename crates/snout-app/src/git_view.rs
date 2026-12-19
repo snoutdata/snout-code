@@ -1939,7 +1939,7 @@ impl GitView {
         // egui's grid: the keys' column is as wide as its widest key.
         let key_w = if differs { 72. } else { 46. };
         let key = |k: &str| {
-            div().w(px(key_w)).flex_none().whitespace_nowrap().text_color(p.fg_dim).child(look::text(k.to_owned()))
+            div().w(px(key_w)).flex_none().whitespace_nowrap().text_color(p.fg_dim).child(look::label(k.to_owned()))
         };
         let fact = |k: &str, v: AnyElement| div().h(px(22.)).flex().items_center().gap(px(14.)).child(key(k)).child(v);
         let parents: Vec<AnyElement> = d
@@ -1984,7 +1984,12 @@ impl GitView {
                                 .children(d.refs.iter().map(|r| look::ref_badge(r, &p))),
                         )
                     })
-                    .child(div().text_size(px(16.)).child(look::text(d.summary().to_owned())))
+                    .child(
+                        div()
+                            .debug_selector(|| "commit-summary".into())
+                            .text_size(px(16.))
+                            .child(look::text(d.summary().to_owned())),
+                    )
                     .when(!d.body().is_empty(), |e| e.child(div().mt(px(9.)).child(look::text(d.body().to_owned()))))
                     .child(div().h(px(13.)))
                     .child(
@@ -2134,8 +2139,8 @@ impl GitView {
                     .justify_center()
                     .gap(px(6.))
                     .child(drawing(snout_core::art::welcome(), 240., 152., None))
-                    .child(div().mt(px(6.)).text_size(px(16.)).child(look::text(title)))
-                    .child(div().text_color(p.fg_dim).child(look::text(line)))
+                    .child(div().mt(px(6.)).text_size(px(16.)).child(look::label(title)))
+                    .child(div().text_color(p.fg_dim).child(look::label(line)))
                     .when_some(trouble, |d, said| {
                         d.child(
                             div()
@@ -2198,11 +2203,11 @@ impl GitView {
                     .justify_center()
                     .gap(px(6.))
                     .child(drawing(snout_core::art::welcome(), 240., 152., None))
-                    .child(div().mt(px(6.)).text_size(px(16.)).child(look::text(ts!("files-no-project-open"))))
+                    .child(div().mt(px(6.)).text_size(px(16.)).child(look::label(ts!("files-no-project-open"))))
                     .child(
                         div()
                             .text_color(p.fg_dim)
-                            .child(look::text(ts!("git-open-a-project-to-see-its-changes-branches"))),
+                            .child(look::label(ts!("git-open-a-project-to-see-its-changes-branches"))),
                     )
                     .child(div().h(px(10.)))
                     .child(button("git-empty-open", Glyph::Open, ts!("git-open-project-o"), Action::PickFolder))
@@ -2359,8 +2364,8 @@ fn diff_title(diff: Option<&Result<Rc<DiffLayout>, String>>, p: &Palette) -> Any
         .whitespace_nowrap()
         .child(div().min_w_0().truncate().font_family(MONO).text_size(px(MONO_SIZE)).child(look::text(d.path.clone())))
         .when(!d.binary && !d.too_large, |e| {
-            e.child(div().flex_none().text_color(p.added).child(look::text(format!("+{}", d.additions))))
-                .child(div().flex_none().text_color(p.removed).child(look::text(format!("−{}", d.deletions))))
+            e.child(div().flex_none().text_color(p.added).child(look::label(format!("+{}", d.additions))))
+                .child(div().flex_none().text_color(p.removed).child(look::label(format!("−{}", d.deletions))))
         })
         .into_any_element()
 }

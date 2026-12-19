@@ -303,7 +303,7 @@ pub fn problem_cards(tests: &Entity<PwTests>, cx: &App) -> Option<AnyElement> {
                 .items_center()
                 .gap(px(8.))
                 .child(icon(Icon::Warning, 14., ink))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::look::text(lead.title(passed)))),
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::look::label(lead.title(passed)))),
         )
         .child(div().pt(px(4.)).text_color(p.fg_dim).child(crate::look::text(lead.detail(version.as_deref(), passed))))
         .child(div().pt(px(6.)).child(fix_buttons(0, lead, true)));
@@ -468,9 +468,9 @@ impl Render for CypressWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).text_color(ink).child(crate::look::text(headline)))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).text_color(ink).child(crate::look::label(headline)))
                     .child(div().flex_1())
-                    .child(div().text_color(p.fg_dim).text_size(px(12.)).child(crate::look::text(when))),
+                    .child(div().text_color(p.fg_dim).text_size(px(12.)).child(crate::look::label(when))),
             )
             .when_some(progress.filter(|_| running), |d, f| {
                 d.child(div().mt(px(6.)).h(px(4.)).rounded(px(2.)).bg(mix(p.border, 0.5, p.ground)).child(
@@ -481,7 +481,7 @@ impl Render for CypressWindow {
                     }),
                 ))
             })
-            .child(div().pt(px(4.)).text_size(px(12.)).text_color(p.fg_dim).child(crate::look::text(detail)));
+            .child(div().pt(px(4.)).text_size(px(12.)).text_color(p.fg_dim).child(crate::look::label(detail)));
 
         let problems = problem_cards(&self.tests, cx);
 
@@ -496,7 +496,7 @@ impl Render for CypressWindow {
                 .flex_1()
                 .p(px(12.))
                 .text_color(p.fg_dim)
-                .child(crate::look::text(if self.scanning {
+                .child(crate::look::label(if self.scanning {
                     ts!("cypress-looking-for-specs").to_owned()
                 } else {
                     t!("cypress-no-specs", pattern = super::DEFAULT_SPECS)
@@ -588,7 +588,7 @@ impl Render for CypressWindow {
             .text_color(p.accent)
             .cursor_pointer()
             .child(icon(Icon::TestFolder, 13., p.accent))
-            .child(crate::look::text(ts!("cypress-show-results")))
+            .child(crate::look::label(ts!("cypress-show-results")))
             .on_click(|_, w, cx| w.dispatch_action(Box::new(crate::menus::ShowTests), cx));
         base.child(
             div()
@@ -612,7 +612,7 @@ impl Render for CypressWindow {
                 .text_size(px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.fg_dim)
-                .child(crate::look::text(if folder.is_empty() {
+                .child(crate::look::label(if folder.is_empty() {
                     ts!("cypress-specs-heading").to_owned()
                 } else {
                     format!("{} · {folder}", ts!("cypress-specs-heading"))

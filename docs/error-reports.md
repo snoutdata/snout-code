@@ -11,7 +11,7 @@ writes in about it. Reports are on by default, and one setting turns them off.
 
 A crash message describes SnoutCode's own state. Now and then it quotes a little of the text it
 was working on, such as the few characters around a place it could not cut a line at. Your home
-folder in a message is written `~`.
+folder in a message, and in the paths of the program files SnoutCode had loaded, is written `~`.
 
 ## What it never holds
 

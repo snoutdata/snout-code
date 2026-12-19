@@ -252,14 +252,14 @@ impl CredentialsPanel {
                     ),
                     None => t!("credentials-not-found", program = prog.name.clone()),
                 };
-                card = card.child(div().pl(px(20.)).text_size(px(12.)).text_color(p.fg_dim).child(look::text(text)));
+                card = card.child(div().pl(px(20.)).text_size(px(12.)).text_color(p.fg_dim).child(look::label(text)));
             }
         }
         if let Some(Some(user)) = entry.and_then(|e| e.account.clone()) {
             card = card.child(div().text_size(px(12.)).child(look::text(t!("credentials-signs-in-as", user = user))));
         } else if let Some(None) = entry.and_then(|e| e.account.clone()) {
             card = card
-                .child(div().text_size(px(12.)).text_color(p.fg_dim).child(look::text(ts!("credentials-no-account"))));
+                .child(div().text_size(px(12.)).text_color(p.fg_dim).child(look::label(ts!("credentials-no-account"))));
         }
         if let Some((tone, text)) = entry.and_then(|e| e.note.clone()) {
             card = card.child(callout(tone, text, &p));
@@ -295,7 +295,10 @@ impl CredentialsPanel {
                     .child(Input::new(&form.user))
                     .child(Input::new(&form.token))
                     .child(
-                        div().text_size(px(11.5)).text_color(p.fg_dim).child(look::text(ts!("credentials-token-hint"))),
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(p.fg_dim)
+                            .child(look::label(ts!("credentials-token-hint"))),
                     )
                     .child(
                         div()
@@ -331,7 +334,7 @@ impl Render for CredentialsPanel {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(12.)).text_color(p.fg_dim).child(look::text(ts!("credentials-blurb"))))
+            .child(div().text_size(px(12.)).text_color(p.fg_dim).child(look::label(ts!("credentials-blurb"))))
             .when(repos.is_empty(), |d| {
                 d.child(div().text_size(px(12.)).text_color(p.fg_dim).child(ts!("credentials-no-repositories")))
             })

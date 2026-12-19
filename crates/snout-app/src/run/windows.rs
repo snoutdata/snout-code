@@ -318,7 +318,7 @@ pub fn console_line(
                         .child(text),
                 )
             }
-            None => row = row.child(el.child(crate::look::text(text))),
+            None => row = row.child(el.child(crate::look::label(text))),
         }
     }
     row.into_any_element()
@@ -461,7 +461,7 @@ impl RunWindow {
                     .text_color(p.fg_dim)
                     .text_size(px(12.))
                     .whitespace_nowrap()
-                    .child(crate::look::text(status)),
+                    .child(crate::look::label(status)),
             );
         }
         row.into_any_element()
@@ -885,7 +885,7 @@ impl RunWindow {
                     .bg(p.wash(color))
                     .border_1()
                     .border_color(mix(color, 0.4, p.panel))
-                    .child(div().text_size(px(11.)).text_color(p.fg_dim).child(crate::look::text(title)))
+                    .child(div().text_size(px(11.)).text_color(p.fg_dim).child(crate::look::label(title)))
                     .child(div().font_family(look::mono_font(cx)).text_size(px(12.5)).child(crate::look::text(text)))
             };
             div()
@@ -919,7 +919,7 @@ impl RunWindow {
                 .items_center()
                 .gap(px(6.))
                 .child(icon(g, 12., ink))
-                .child(div().font_weight(FontWeight::MEDIUM).child(crate::look::text(s.title.clone())))
+                .child(div().font_weight(FontWeight::MEDIUM).child(crate::look::label(s.title.clone())))
                 .child(div().text_color(p.fg_dim).child(millis_text(s.elapsed().as_millis() as u64)))
                 .into_any_element(),
         ];
@@ -970,8 +970,8 @@ impl RunWindow {
                     .items_center()
                     .gap(px(6.))
                     .child(icon(g, 12., ink))
-                    .child(div().whitespace_nowrap().child(crate::look::text(t.path.clone())))
-                    .children(note.map(|n| div().text_color(p.fg_dim).child(crate::look::text(n))))
+                    .child(div().whitespace_nowrap().child(crate::look::label(t.path.clone())))
+                    .children(note.map(|n| div().text_color(p.fg_dim).child(crate::look::label(n))))
                     .children(t.millis.map(|ms| div().text_color(p.fg_dim).child(millis_text(ms))))
                     .into_any_element(),
             );
@@ -1051,7 +1051,12 @@ impl RunWindow {
             .child(step("debug-step-out", Icon::StepOut, ts!("runwin-step-out-f8"), "stepOut", paused, p.accent))
             .child(div().flex_1())
             .children(d.and_then(|d| d.note.clone()).map(|n| {
-                div().text_size(px(12.)).text_color(p.fg_dim).whitespace_nowrap().pr(px(6.)).child(crate::look::text(n))
+                div()
+                    .text_size(px(12.))
+                    .text_color(p.fg_dim)
+                    .whitespace_nowrap()
+                    .pr(px(6.))
+                    .child(crate::look::label(n))
             }))
             .into_any_element()
     }
@@ -1065,7 +1070,7 @@ impl RunWindow {
         let hover = p.button_hover;
         let mono = look::mono_font(cx);
         let note = |text: &str| {
-            div().p(px(10.)).text_color(p.fg_dim).child(crate::look::text(text.to_owned())).into_any_element()
+            div().p(px(10.)).text_color(p.fg_dim).child(crate::look::label(text.to_owned())).into_any_element()
         };
         // Threads and frames.
         let mut frames: Vec<AnyElement> = Vec::new();

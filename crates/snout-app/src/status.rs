@@ -506,9 +506,9 @@ impl StatusBar {
                                                     .child(
                                                         div()
                                                             .font_weight(gpui::FontWeight::SEMIBOLD)
-                                                            .child(crate::look::text(ts!("status-in-the-background"))),
+                                                            .child(crate::look::label(ts!("status-in-the-background"))),
                                                     )
-                                                    .child(div().text_color(p.fg_dim).child(crate::look::text(ts!(
+                                                    .child(div().text_color(p.fg_dim).child(crate::look::label(ts!(
                                                         "status-the-editor-works-meanwhile"
                                                     )))),
                                             )
@@ -546,17 +546,17 @@ impl StatusBar {
                                                     .child(
                                                         div()
                                                             .font_weight(gpui::FontWeight::MEDIUM)
-                                                            .child(crate::look::text(t.title)),
+                                                            .child(crate::look::label(t.title)),
                                                     )
                                                     .when_some(t.percent, |d, pc| {
                                                         d.child(
                                                             div()
                                                                 .text_color(p.fg_dim)
-                                                                .child(crate::look::text(format!("{pc}%"))),
+                                                                .child(crate::look::label(format!("{pc}%"))),
                                                         )
                                                     }),
                                             )
-                                            .child(div().text_color(p.fg_dim).child(crate::look::text(t.stage)))
+                                            .child(div().text_color(p.fg_dim).child(crate::look::label(t.stage)))
                                             .child(progress_bar(t.percent, 316., &p))
                                             .when_some(t.activity.as_deref().map(short_activity), |d, a| {
                                                 d.child(

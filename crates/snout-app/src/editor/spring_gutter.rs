@@ -424,7 +424,7 @@ impl EditorPanel {
                     .px(px(10.))
                     .py(px(4.))
                     .text_color(p.fg_dim)
-                    .child(crate::look::text(ts!("editor-nothing-matches"))),
+                    .child(crate::look::label(ts!("editor-nothing-matches"))),
             );
         }
         let list = div()

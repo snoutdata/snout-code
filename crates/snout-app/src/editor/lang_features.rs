@@ -286,7 +286,7 @@ impl EditorPanel {
                     .text_color(p.fg_dim)
                     .font_family(look::ui_font(cx))
                     .child(icon(Icon::Refresh, 12., p.accent))
-                    .child(crate::look::text(text))
+                    .child(crate::look::label(text))
                     .child(crate::status::progress_bar(ready.percent, 48., &p))
                     .into_any_element(),
             );
@@ -308,7 +308,7 @@ impl EditorPanel {
                 .on_click(cx.listener(move |this, _, w, cx| this.jump_problem(forward, w, cx)))
         };
         let count = |g: Icon, n: usize, color: gpui::Hsla| {
-            div().flex().items_center().gap(px(3.)).child(icon(g, 13., color)).child(crate::look::text(n.to_string()))
+            div().flex().items_center().gap(px(3.)).child(icon(g, 13., color)).child(crate::look::label(n.to_string()))
         };
         Some(
             div()
@@ -663,7 +663,7 @@ impl EditorPanel {
                     .into_any_element(),
                 div().child(label[s.end..].to_owned()).into_any_element(),
             ],
-            None => vec![div().child(crate::look::text(label)).into_any_element()],
+            None => vec![div().child(crate::look::label(label)).into_any_element()],
         };
         let popup = div()
             .id("signature-help")
@@ -710,7 +710,7 @@ impl EditorPanel {
             .shadow_lg()
             .text_size(px(12.))
             .child(
-                div().text_color(p.weak()).child(crate::look::text(ts!("editor-rename-to-enter-renames-everywhere"))),
+                div().text_color(p.weak()).child(crate::look::label(ts!("editor-rename-to-enter-renames-everywhere"))),
             )
             .child(look::field(input, false, None, &p));
         Some(

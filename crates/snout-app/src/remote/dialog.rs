@@ -147,7 +147,7 @@ fn heading(text: &'static str, cx: &App) -> AnyElement {
         .text_size(px(11.5))
         .font_weight(gpui::FontWeight::MEDIUM)
         .text_color(p.fg_dim)
-        .child(crate::look::text(text))
+        .child(crate::look::label(text))
         .into_any_element()
 }
 
@@ -219,7 +219,7 @@ impl Render for ConnectDialog {
                             .gap(px(8.))
                             .text_color(p.fg_dim)
                             .child(ico(IconName::Info, 14., p.fg_dim))
-                            .child(crate::look::text(ts!("remote-no-hosts-in-your-ssh-config-type-one"))),
+                            .child(crate::look::label(ts!("remote-no-hosts-in-your-ssh-config-type-one"))),
                     )
                 })
                 .into_any_element(),

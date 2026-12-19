@@ -71,7 +71,7 @@ fn card(p: &Palette) -> gpui::Div {
 
 /// A dim line under a row.
 fn hint(text: impl Into<SharedString>, p: &Palette) -> gpui::Div {
-    div().pl(px(162.)).text_size(px(12.)).text_color(p.fg_dim).child(crate::look::text(text.into()))
+    div().pl(px(162.)).text_size(px(12.)).text_color(p.fg_dim).child(crate::look::label(text.into()))
 }
 
 /// One row of the Dependencies page's tree.
@@ -117,7 +117,7 @@ impl ProjectStructureView {
                         .text_color(p.fg_dim)
                         .font_weight(FontWeight::MEDIUM)
                         .child(crate::glyphs::icon(Icon::ChevronDown, 11., p.fg_dim))
-                        .child(crate::look::text(page.group()))
+                        .child(crate::look::label(page.group()))
                         .into_any_element(),
                 );
             }
@@ -151,7 +151,7 @@ impl ProjectStructureView {
                 div()
                     .px(px(12.))
                     .text_color(p.fg_dim)
-                    .child(crate::look::text(ts!("settings-nothing-matches")))
+                    .child(crate::look::label(ts!("settings-nothing-matches")))
                     .into_any_element(),
             );
         }
@@ -364,7 +364,7 @@ impl ProjectStructureView {
                             .child(look::weak(tilde(h, &home), &p)),
                         _ => div()
                             .text_color(p.fg_dim)
-                            .child(crate::look::text(ts!("structure-not-known-until-the-build-syncs"))),
+                            .child(crate::look::label(ts!("structure-not-known-until-the-build-syncs"))),
                     },
                     &p,
                 ));
@@ -677,7 +677,7 @@ impl ProjectStructureView {
                 .pt(px(2.))
                 .text_size(px(12.))
                 .text_color(p.fg_dim)
-                .child(crate::look::text(ts!("structure-content-roots"))),
+                .child(crate::look::label(ts!("structure-content-roots"))),
         );
         if set.roots.is_empty() {
             c = c.child(look::weak(ts!("settings-none"), &p));
@@ -705,7 +705,7 @@ impl ProjectStructureView {
                 .pt(px(6.))
                 .text_size(px(12.))
                 .text_color(p.fg_dim)
-                .child(crate::look::text(ts!("structure-output-folders"))),
+                .child(crate::look::label(ts!("structure-output-folders"))),
         );
         for (i, out) in set.outputs.iter().enumerate() {
             let what = if i + 1 == set.outputs.len() && set.outputs.len() > 1 {
@@ -1071,7 +1071,7 @@ impl ProjectStructureView {
         let p = palette(cx);
         let dir = crate::lang::java::downloads_dir(crate::host::host(cx).info());
         let head = div().flex().items_center().gap(px(10.)).child(tile(IconName::Download, p.accent, 26., &p)).child(
-            div().flex_1().font_weight(FontWeight::SEMIBOLD).child(crate::look::text(ts!("structure-download-jdk"))),
+            div().flex_1().font_weight(FontWeight::SEMIBOLD).child(crate::look::label(ts!("structure-download-jdk"))),
         );
         let cancel = Button::new("structure-jdk-cancel", crate::components::CANCEL_ICON)
             .debug_selector("structure-jdk-cancel")
@@ -1376,7 +1376,7 @@ impl ProjectStructureView {
                             .child(
                                 div()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child(crate::look::text(ts!("structure-no-jdk-there-now"))),
+                                    .child(crate::look::label(ts!("structure-no-jdk-there-now"))),
                             )
                             .child(look::weak(tilde(h, &home), &p).text_size(px(12.))),
                     )
@@ -1465,7 +1465,7 @@ impl ProjectStructureView {
                 .gap(px(10.))
                 .pb(px(4.))
                 .child(tile(Icon::Leaf, green, 30., &p))
-                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(crate::look::text("Spring")))
+                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(crate::look::label("Spring")))
                 .child(if detected {
                     badge_with_icon(ts!("structure-detected"), IconName::CircleCheck, Tone::Success, &p)
                 } else {
@@ -1527,7 +1527,7 @@ impl ProjectStructureView {
                     .pt(px(6.))
                     .text_size(px(12.))
                     .text_color(p.fg_dim)
-                    .child(crate::look::text(ts!("structure-configuration-files"))),
+                    .child(crate::look::label(ts!("structure-configuration-files"))),
             );
             if self.config_files.is_empty() {
                 spring_card = spring_card
@@ -1580,7 +1580,7 @@ impl ProjectStructureView {
                         div()
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(crate::look::text("Claude Code")),
+                            .child(crate::look::label("Claude Code")),
                     )
                     .child(match (clients, program.is_some()) {
                         (n, _) if n > 0 => badge_with_icon(ts!("console-connected"), IconName::Plug, Tone::Success, &p),
@@ -1604,7 +1604,7 @@ impl ProjectStructureView {
                     Some(path) => div().child(tilde(path, &home)),
                     None => div()
                         .text_color(p.fg_dim)
-                        .child(crate::look::text(ts!("structure-claude-was-not-found-on-path-or-the"))),
+                        .child(crate::look::label(ts!("structure-claude-was-not-found-on-path-or-the"))),
                 },
                 &p,
             ))

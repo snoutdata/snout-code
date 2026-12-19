@@ -480,17 +480,26 @@ fn the_diff_selects_and_copies_its_text(cx: &mut TestAppContext) {
 /// Text that is not in a field selects with the mouse and copies, as in the editor: here an
 /// empty pane's words.
 #[gpui::test]
-fn plain_text_selects_and_copies(cx: &mut TestAppContext) {
+fn chrome_does_not_select_but_content_does(cx: &mut TestAppContext) {
     let repo = demo_repo("plain-copy");
-    let (_, ws, cx) = open(cx, with_repo(&repo));
+    let (model, ws, cx) = open(cx, with_repo(&repo));
     cx.update(|w, cx| ws.update(cx, |ws, cx| ws.show_activity(Activity::Git, w, cx)));
     cx.run_until_parked();
+    let copy = |at: gpui::Point<gpui::Pixels>, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("before".into())));
+        clicks_at(at, 3, cx);
+        cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-c" } else { "ctrl-c" });
+        cx.run_until_parked();
+        cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text())).unwrap_or_default()
+    };
     let title = cx.debug_bounds("empty-state-title").expect("an empty pane's title");
-    clicks_at(title.center(), 3, cx);
-    cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-c" } else { "ctrl-c" });
-    cx.run_until_parked();
-    let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text())).unwrap_or_default();
-    assert_eq!(copied, ts!("git-select-a-file-to-see-its-changes"), "a triple click takes the title");
+    assert_eq!(copy(title.center(), cx), "before", "an empty pane's title is not selected");
+    let first = cx.update(|_, cx| model.read(cx).log[1].id.clone());
+    act(&model, cx, Action::ShowCommit(first));
+    let summary = cx.debug_bounds("commit-summary").expect("the commit's summary");
+    // Its text starts at the left edge; the rest of the row is blank.
+    let at = gpui::point(summary.origin.x + gpui::px(10.), summary.center().y);
+    assert_eq!(copy(at, cx), "Initial import", "a triple click takes the commit's summary");
     let _ = std::fs::remove_dir_all(repo);
 }
 

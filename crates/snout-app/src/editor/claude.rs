@@ -858,8 +858,8 @@ impl EditorPanel {
                                 .gap(px(6.))
                                 .font_family(look::mono_font(cx))
                                 .text_size(px(12.))
-                                .child(div().text_color(p.added).child(crate::look::text(format!("+{plus}"))))
-                                .child(div().text_color(p.removed).child(crate::look::text(format!("−{minus}")))),
+                                .child(div().text_color(p.added).child(crate::look::label(format!("+{plus}"))))
+                                .child(div().text_color(p.removed).child(crate::look::label(format!("−{minus}")))),
                         )
                         .when(waiting > 0, |d| {
                             d.child(div().flex_none().child(look::chip(
@@ -1359,8 +1359,8 @@ impl EditorPanel {
                                 .gap(px(6.))
                                 .font_family(look::mono_font(cx))
                                 .text_size(px(12.))
-                                .child(div().text_color(c.added).child(crate::look::text(format!("+{plus}"))))
-                                .child(div().text_color(c.removed).child(crate::look::text(format!("−{minus}")))),
+                                .child(div().text_color(c.added).child(crate::look::label(format!("+{plus}"))))
+                                .child(div().text_color(c.removed).child(crate::look::label(format!("−{minus}")))),
                         )
                         .child(div().flex_1())
                         .child(div().flex_none().child(hint(ts!("editor-next")))),
@@ -1696,7 +1696,7 @@ impl EditorPanel {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(div().font_weight(gpui::FontWeight::MEDIUM).child(crate::look::text(title)))
+                            .child(div().font_weight(gpui::FontWeight::MEDIUM).child(crate::look::label(title)))
                             .child(div().text_size(px(11.5)).text_color(p.fg_dim).child(crate::look::text(what))),
                     )
                     .when(hunk.is_none(), |d| d.child(look::chip(ts!("editor-reviewed"), p.ok, &p))),

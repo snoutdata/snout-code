@@ -245,7 +245,7 @@ impl Render for FolderPicker {
                             .px(px(16.))
                             .py(px(10.))
                             .text_color(p.fg_dim)
-                            .child(crate::look::text(ts!("spring-reading"))),
+                            .child(crate::look::label(ts!("spring-reading"))),
                     )
                 })
                 .when(empty, |d| {
