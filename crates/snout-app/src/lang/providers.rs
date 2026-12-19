@@ -339,11 +339,7 @@ fn typed_word(rope: &Rope, offset: usize, items: &[CompletionItem], config: bool
 fn completion_match(pattern: &snout_find::Pattern, item: &CompletionItem) -> Option<snout_find::Match> {
     let label = pattern.match_name(&item.label);
     let filter = item.filter_text.as_deref().and_then(|f| pattern.match_name(f));
-    [label, filter]
-        .into_iter()
-        .flatten()
-        .filter(|m| m.tier >= snout_find::Tier::Inside)
-        .min_by(|a, b| a.rank(b))
+    [label, filter].into_iter().flatten().filter(|m| m.tier >= snout_find::Tier::Inside).min_by(|a, b| a.rank(b))
 }
 
 /// `typed` from its first letter: a server's edit, like GPUI Kit's query, can take in the
@@ -584,7 +580,12 @@ mod tests {
     fn a_name_that_begins_so_comes_before_one_that_holds_it() {
         assert_eq!(
             labels(&narrowed(locators(), "points")),
-            ["points_required_column", "panda_points_sub_menu", "total_points_earned_field", "total_points_redeemed_field"]
+            [
+                "points_required_column",
+                "panda_points_sub_menu",
+                "total_points_earned_field",
+                "total_points_redeemed_field"
+            ]
         );
     }
 
@@ -663,7 +664,8 @@ mod tests {
     #[test]
     fn the_server_hears_the_character_typed_not_the_whole_query() {
         use lsp_types::CompletionTriggerKind as Kind;
-        let kit = |q: &str| CompletionContext { trigger_kind: Kind::TRIGGER_CHARACTER, trigger_character: Some(q.into()) };
+        let kit =
+            |q: &str| CompletionContext { trigger_kind: Kind::TRIGGER_CHARACTER, trigger_character: Some(q.into()) };
         let rope = Rope::from("locators.tot");
         let dot = server_trigger(&rope, "locators.".len(), kit("locators."));
         assert_eq!((dot.trigger_kind, dot.trigger_character.as_deref()), (Kind::TRIGGER_CHARACTER, Some(".")));
