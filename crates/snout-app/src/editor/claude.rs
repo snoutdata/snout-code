@@ -1093,7 +1093,7 @@ impl EditorPanel {
         let Some(live) = self.live.as_mut() else { return };
         let text = &live.frame.text;
         let at = live.frame.typing.or_else(|| live.frame.typed.last().map(|r| r.end)).unwrap_or(0).min(text.len());
-        let line_of = |offset: usize| text[..offset.min(text.len())].matches('\n').count();
+        let line_of = |offset: usize| line_at(text, offset);
         let now = Instant::now();
         let caret_line = line_of(at);
         for r in &live.frame.typed {
@@ -1413,6 +1413,28 @@ fn lit_lines(h: &Hunk, after: &str) -> Range<usize> {
         at..at + 1
     } else {
         h.new_lines.clone()
+    }
+}
+
+/// The line `offset` of `text` is on. Counted in bytes: an offset inside a character
+/// (the last byte of typed text that ends in one) is as good as one at its start.
+fn line_at(text: &str, offset: usize) -> usize {
+    text.as_bytes()[..offset.min(text.len())].iter().filter(|&&b| b == b'\n').count()
+}
+
+#[cfg(test)]
+mod line_at_tests {
+    use super::line_at;
+
+    #[test]
+    fn an_offset_inside_a_character_is_on_its_line() {
+        let text = "a\n\u{e9}\u{2014}\nz";
+        for offset in 0..=text.len() + 1 {
+            let line = line_at(text, offset);
+            assert_eq!(line, text.bytes().take(offset).filter(|&b| b == b'\n').count());
+        }
+        assert_eq!(line_at(text, 3), 1);
+        assert_eq!(line_at(text, text.len()), 2);
     }
 }
 
