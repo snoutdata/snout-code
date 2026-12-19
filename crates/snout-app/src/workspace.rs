@@ -179,8 +179,11 @@ pub struct Workspace {
     /// The project whose tabs show.
     shown: Option<PathBuf>,
     _save_layout: Option<Task<()>>,
-    /// The window's size as last drawn, saved with the layout.
+    /// The window size the docks' sizes are for, saved with the layout. A window still
+    /// opening (too small to be one) leaves it.
     viewport: gpui::Size<gpui::Pixels>,
+    /// Where the window is, saved with the layout for the next start.
+    placed: Option<gpui::WindowBounds>,
     /// Quitting has begun: the window is going.
     pub quitting: bool,
     /// Quitting hid the window (and the app): the first thing it does.
@@ -221,6 +224,22 @@ pub fn docks_fitted(left: f32, right: f32, room: f32) -> (f32, f32) {
     wide -= share.min(spare(wide));
     narrow -= share.min(spare(narrow));
     if left >= right { (wide, narrow) } else { (narrow, wide) }
+}
+
+/// A window this small is one still opening, not one to keep the docks' share of.
+const SIZED: (f32, f32) = (400., 250.);
+
+pub fn sized(s: gpui::Size<gpui::Pixels>) -> bool {
+    f32::from(s.width) >= SIZED.0 && f32::from(s.height) >= SIZED.1
+}
+
+/// How much the side docks (by width) and the bottom dock (by height) grow or shrink as the
+/// window goes from `before` to `now`, keeping their share of it.
+pub fn dock_ratio(before: gpui::Size<gpui::Pixels>, now: gpui::Size<gpui::Pixels>) -> (f32, f32) {
+    if !sized(before) || !sized(now) {
+        return (1., 1.);
+    }
+    (f32::from(now.width) / f32::from(before.width), f32::from(now.height) / f32::from(before.height))
 }
 
 /// The layout format this build writes; a saved layout of another version is ignored.
@@ -481,7 +500,17 @@ impl Workspace {
         let viewport = window.viewport_size();
         let now = (f32::from(viewport.width), f32::from(viewport.height));
         let saved_in = model.read(cx).settings.dock_window;
-        let mut saved = model.read(cx).settings.dock.clone().map(|s| session::scale_docks(s, saved_in, now));
+        // Too small to be the window yet: the docks keep their saved sizes until it is.
+        let docks_for = match saved_in {
+            Some((w, h)) if !sized(viewport) => gpui::size(px(w), px(h)),
+            _ => viewport,
+        };
+        let mut saved = model
+            .read(cx)
+            .settings
+            .dock
+            .clone()
+            .map(|s| if sized(viewport) { session::scale_docks(s, saved_in, now) } else { s });
         // Files on their own: the tabs of the project last open stay out of it.
         if model.read(cx).files_alone {
             saved = saved.map(|state| session::with_center(state, session::empty_tabs()));
@@ -560,6 +589,9 @@ impl Workspace {
                     cx.defer(move |cx| ws.update(cx, crate::claude_ide::capabilities::next_ask));
                 }
             }),
+            cx.observe_window_bounds(window, |this, window, _| {
+                this.placed = Some(crate::window_place::keep_restore(this.placed, window.window_bounds()));
+            }),
             cx.subscribe_in(&dock, window, |this, _, e: &DockEvent, window, cx| {
                 if matches!(e, DockEvent::LayoutChanged) {
                     this.keep_welcome(window, cx);
@@ -622,7 +654,14 @@ impl Workspace {
         status.update(cx, |s, cx| s.set_hub(hub.clone(), cx));
         let update_toast = cx.new(crate::updates::UpdateToast::new);
         let mut this = Self {
-            viewport: window.viewport_size(),
+            viewport: docks_for,
+            // Opened maximised: the size to go back to is the one saved.
+            placed: Some(crate::window_place::keep_restore(
+                crate::window_place::dir(model.read(cx), cx)
+                    .and_then(|dir| crate::window_place::load(&dir))
+                    .map(|p| p.window_bounds()),
+                window.window_bounds(),
+            )),
             model,
             dock,
             side,
@@ -995,7 +1034,11 @@ impl Workspace {
         let size = (f32::from(window.viewport_size().width), f32::from(window.viewport_size().height));
         let saved_in = self.model.read(cx).settings.dock_window;
         let full = match saved.flatten() {
-            Some(saved) => session::scale_docks(saved, saved_in, size),
+            Some(saved) if sized(window.viewport_size()) => {
+                self.viewport = window.viewport_size();
+                session::scale_docks(saved, saved_in, size)
+            }
+            Some(saved) => saved,
             None => {
                 let Ok(full) = serde_json::to_value(self.dock.read(cx).dump(cx)) else { return };
                 full
@@ -2252,6 +2295,9 @@ impl Workspace {
     /// whatever the settings file said meanwhile. The open project's tabs are kept as its
     /// own too, files from outside it included.
     pub fn save_layout(&mut self, cx: &mut Context<Self>) {
+        if let (Some(placed), Some(dir)) = (self.placed, crate::window_place::dir(self.model.read(cx), cx)) {
+            crate::window_place::save(&dir, crate::window_place::Placement::of(placed));
+        }
         if self.model.read(cx).files_alone {
             return;
         }
@@ -2276,25 +2322,41 @@ impl Workspace {
         self.model.update(cx, |m, cx| m.handle(action, cx));
     }
 
-    /// Keep the open side docks inside a small window: wider than it has room for, their
-    /// right edges and the buttons there would be cut off under the stripe.
-    fn fit_docks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let room = f32::from(window.viewport_size().width) - 2. * STRIPE_W;
-        let (dock, left, right) = {
+    /// The docks keep their share of the window as it changes size (from `before`), so a
+    /// start in a smaller window, maximised after, does not leave them narrow. The open side
+    /// docks also stay inside a small window: wider than it has room for, their right edges
+    /// and the buttons there would be cut off under the stripe.
+    fn fit_docks(&mut self, before: gpui::Size<gpui::Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let now = window.viewport_size();
+        // A window still opening: nothing is cut off yet, and fitting to it would narrow the docks.
+        if !sized(now) {
+            return;
+        }
+        let (wide, high) = dock_ratio(before, now);
+        let room = f32::from(now.width) - 2. * STRIPE_W;
+        let (dock, sizes) = {
             let d = self.dock.read(cx);
-            let width =
-                |place| d.is_dock_open(place).then(|| d.dock_size(place).map(f32::from)).flatten().unwrap_or(0.);
-            (self.dock.clone(), width(DockPlacement::Left), width(DockPlacement::Right))
+            let size = |place| d.dock_size(place).map(f32::from);
+            let open = |place| d.is_dock_open(place);
+            let sizes = [(DockPlacement::Left, wide), (DockPlacement::Right, wide), (DockPlacement::Bottom, high)]
+                .map(|(place, ratio)| (place, size(place), size(place).map(|s| s * ratio), open(place)));
+            (self.dock.clone(), sizes)
         };
-        let (l, r) = docks_fitted(left, right, room);
-        if (l, r) != (left, right) {
+        let open_width =
+            |(_, _, to, open): (DockPlacement, Option<f32>, Option<f32>, bool)| to.filter(|_| open).unwrap_or(0.);
+        let (l, r) = docks_fitted(open_width(sizes[0]), open_width(sizes[1]), room);
+        let to =
+            [if sizes[0].3 { Some(l) } else { sizes[0].2 }, if sizes[1].3 { Some(r) } else { sizes[1].2 }, sizes[2].2];
+        let changes: Vec<_> = sizes
+            .iter()
+            .zip(to)
+            .filter_map(|((place, from, _, _), to)| Some((*place, to?)).filter(|(_, to)| Some(*to) != *from))
+            .collect();
+        if !changes.is_empty() {
             cx.defer_in(window, move |_, window, cx| {
                 dock.update(cx, |d, cx| {
-                    if l != left {
-                        d.set_dock_size(DockPlacement::Left, px(l), window, cx);
-                    }
-                    if r != right {
-                        d.set_dock_size(DockPlacement::Right, px(r), window, cx);
+                    for (place, to) in changes {
+                        d.set_dock_size(place, px(to), window, cx);
                     }
                 });
             });
@@ -2302,8 +2364,11 @@ impl Workspace {
     }
 
     fn sync_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.viewport = window.viewport_size();
-        self.fit_docks(window, cx);
+        let before = self.viewport;
+        if sized(window.viewport_size()) {
+            self.viewport = window.viewport_size();
+        }
+        self.fit_docks(before, window, cx);
         let m = self.model.read(cx);
         // The window's title names the remote machine the project is on.
         let title = match crate::remote::connection(cx) {

@@ -51,15 +51,18 @@ pub const INTERACT: f32 = 20.0;
 /// A line of body text.
 pub const LINE: f32 = 16.0;
 
+/// Half the gap between two panes or islands, everywhere: each keeps this much round it.
+pub const PANE_GAP: f32 = 3.;
+
 /// A pane: lifted off the ground with a hairline and rounded corners (egui's `theme::pane`).
 ///
-/// It fills its slot (a flex column) less a 3-point margin all round, as egui's does.
+/// It fills its slot (a flex column) less a [`PANE_GAP`] margin all round, as egui's does.
 pub fn pane(p: &Palette) -> Div {
     div()
         .flex_1()
         .min_h_0()
         .min_w_0()
-        .m(px(3.))
+        .m(px(PANE_GAP))
         .px(px(10.))
         .py(px(8.))
         .bg(p.panel)

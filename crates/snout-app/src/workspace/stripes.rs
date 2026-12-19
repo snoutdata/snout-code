@@ -347,7 +347,17 @@ fn item(
     p: &Palette,
 ) -> gpui::Stateful<gpui::Div> {
     let ink = if on { p.on_accent } else { p.hue(hue) };
-    let glow = p.glow_of(p.accent);
+    // A tighter glow than elsewhere: it must fit the stripe's margin, or the panes' frame beside
+    // the stripe paints over its edge.
+    let glow: Vec<_> = p
+        .glow_of(p.accent)
+        .into_iter()
+        .map(|mut s| {
+            s.blur_radius = px(4.);
+            s.color.a = (s.color.a * 1.3).min(1.);
+            s
+        })
+        .collect();
     let hover = p.button_hover;
     let ground = p.ground;
     div()
