@@ -14,6 +14,7 @@ use gpui::{
     InteractiveElement as _, IntoElement, ParentElement, Render, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled, TextAlign, Window, canvas, div, point, px,
 };
+use gpui_component::scroll::ScrollableElement as _;
 
 use super::{IconName, icon, middle_ellipsis, tip};
 use crate::theme::{Palette, mix};
@@ -617,6 +618,20 @@ pub fn table(header: impl IntoElement, body: impl IntoElement) -> Div {
         .flex_col()
         .child(header)
         .child(div().flex_1().min_h_0().pt(px(3.)).flex().flex_col().child(body))
+}
+
+/// A long list with its scrollbar: a `uniform_list` cannot take `overflow_y_scrollbar`.
+/// Its own `id`, as every bar made here shares one call site.
+pub fn scrolled(id: &str, list: impl IntoElement, scroll: &gpui::UniformListScrollHandle) -> Stateful<Div> {
+    div()
+        .id(SharedString::from(format!("{id}-scroll")))
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(list)
+        .vertical_scrollbar(scroll)
 }
 
 // ----- Section headers -------------------------------------------------------------------

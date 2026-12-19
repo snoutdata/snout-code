@@ -301,38 +301,42 @@ impl Render for StructureWindow {
                 ts!("editor-the-file-declares-no-class-field-or-method"),
             )
             .into_any_element(),
-            (None, _) => uniform_list("structure-rows", count, move |range, _, _| {
-                range
-                    .map(|i| {
-                        let row = rows[i].clone();
-                        let selected = current.as_ref() == Some(&row.path);
-                        let (this, this2) = (this.clone(), this.clone());
-                        let path = row.path.clone();
-                        let chevron = div().flex_none().w(px(12.)).when(row.has_children, |d| {
-                            d.child(
-                                div()
-                                    .id(("structure-fold", i))
-                                    .child(icon(
-                                        if row.open { Icon::ChevronDown } else { Icon::ChevronRight },
-                                        12.,
-                                        p.fg_dim,
-                                    ))
-                                    .on_click(move |_, _, cx| {
-                                        cx.stop_propagation();
-                                        this2.update(cx, |w, cx| w.toggle(path.clone(), cx));
-                                    }),
-                            )
-                        });
-                        div()
-                            .id(("structure-row", i))
-                            .debug_selector(move || format!("structure-row-{i}"))
-                            .child(symbol_row(&row, selected, chevron.into_any_element(), &p))
-                            .on_click(move |_, window, cx| this.update(cx, |w, cx| w.open(&row, window, cx)))
-                    })
-                    .collect()
-            })
-            .track_scroll(&self.scroll)
-            .flex_1()
+            (None, _) => crate::components::scrolled(
+                "structure-rows",
+                uniform_list("structure-rows", count, move |range, _, _| {
+                    range
+                        .map(|i| {
+                            let row = rows[i].clone();
+                            let selected = current.as_ref() == Some(&row.path);
+                            let (this, this2) = (this.clone(), this.clone());
+                            let path = row.path.clone();
+                            let chevron = div().flex_none().w(px(12.)).when(row.has_children, |d| {
+                                d.child(
+                                    div()
+                                        .id(("structure-fold", i))
+                                        .child(icon(
+                                            if row.open { Icon::ChevronDown } else { Icon::ChevronRight },
+                                            12.,
+                                            p.fg_dim,
+                                        ))
+                                        .on_click(move |_, _, cx| {
+                                            cx.stop_propagation();
+                                            this2.update(cx, |w, cx| w.toggle(path.clone(), cx));
+                                        }),
+                                )
+                            });
+                            div()
+                                .id(("structure-row", i))
+                                .debug_selector(move || format!("structure-row-{i}"))
+                                .child(symbol_row(&row, selected, chevron.into_any_element(), &p))
+                                .on_click(move |_, window, cx| this.update(cx, |w, cx| w.open(&row, window, cx)))
+                        })
+                        .collect()
+                })
+                .track_scroll(&self.scroll)
+                .flex_1(),
+                &self.scroll,
+            )
             .into_any_element(),
         };
         div()

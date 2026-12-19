@@ -10,6 +10,7 @@ use gpui::{
     App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, px, uniform_list,
 };
+use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::tooltip::Tooltip;
 
 use super::{GradleBuild, Launch, Runs};
@@ -30,12 +31,20 @@ pub struct GradleWindow {
     open: HashSet<String>,
     closed_builds: HashSet<String>,
     focus: FocusHandle,
+    /// The list's scroll, for its scrollbar.
+    scroll: gpui::UniformListScrollHandle,
 }
 
 impl GradleWindow {
     pub fn new(runs: Entity<Runs>, cx: &mut Context<Self>) -> Self {
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();
-        Self { runs, open: HashSet::new(), closed_builds: HashSet::new(), focus: cx.focus_handle() }
+        Self {
+            runs,
+            open: HashSet::new(),
+            closed_builds: HashSet::new(),
+            focus: cx.focus_handle(),
+            scroll: gpui::UniformListScrollHandle::new(),
+        }
     }
 
     /// Fold everything shut.
@@ -223,9 +232,11 @@ impl Render for GradleWindow {
                     })
                     .collect()
             })
+            .track_scroll(&self.scroll)
             .size_full()
             .py(px(4.)),
         )
+        .vertical_scrollbar(&self.scroll)
     }
 }
 

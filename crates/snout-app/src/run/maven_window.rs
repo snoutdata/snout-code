@@ -73,12 +73,20 @@ pub struct MavenWindow {
     open: HashSet<String>,
     closed: HashSet<String>,
     focus: FocusHandle,
+    /// The list's scroll, for its scrollbar.
+    scroll: gpui::UniformListScrollHandle,
 }
 
 impl MavenWindow {
     pub fn new(runs: Entity<Runs>, cx: &mut Context<Self>) -> Self {
         cx.observe(&runs, |_, _, cx| cx.notify()).detach();
-        Self { runs, open: HashSet::new(), closed: HashSet::new(), focus: cx.focus_handle() }
+        Self {
+            runs,
+            open: HashSet::new(),
+            closed: HashSet::new(),
+            focus: cx.focus_handle(),
+            scroll: gpui::UniformListScrollHandle::new(),
+        }
     }
 
     /// Fold everything shut.
@@ -345,7 +353,8 @@ impl Render for MavenWindow {
                     })
                 }),
             );
-        base.child(toolbar).child(
+        base.child(toolbar).child(crate::components::scrolled(
+            "maven-goals",
             uniform_list("maven-goals", count, move |range, _, _| {
                 range
                     .map(|i| {
@@ -468,10 +477,12 @@ impl Render for MavenWindow {
                     })
                     .collect()
             })
+            .track_scroll(&self.scroll)
             .flex_1()
             .w_full()
             .py(px(4.)),
-        )
+            &self.scroll,
+        ))
     }
 }
 

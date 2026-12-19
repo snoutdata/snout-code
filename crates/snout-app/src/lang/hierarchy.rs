@@ -125,6 +125,8 @@ pub struct HierarchyWindow {
     pub note: Option<String>,
     _tasks: Vec<Task<()>>,
     focus: FocusHandle,
+    /// The list's scroll, for its scrollbar.
+    scroll: gpui::UniformListScrollHandle,
 }
 
 /// The note while the engine answers.
@@ -142,6 +144,7 @@ impl HierarchyWindow {
             note: Some(crate::keymap::shown(ts!("editor-put-the-caret-on-a-type-or-a"))),
             _tasks: Vec::new(),
             focus: cx.focus_handle(),
+            scroll: gpui::UniformListScrollHandle::new(),
         }
     }
 
@@ -363,64 +366,69 @@ impl Render for HierarchyWindow {
                 )
                 .into_any_element()
             }
-            None => uniform_list("hierarchy-rows", rows.len(), move |range, _, _| {
-                range
-                    .map(|r| {
-                        let i = rows[r];
-                        let n = &nodes[i];
-                        let leaf = n.children.as_ref().is_some_and(Vec::is_empty);
-                        let (this, this2) = (this.clone(), this.clone());
-                        let on = selected == Some(i);
-                        crate::components::list_row_h(
-                            ("hierarchy-row", r),
-                            crate::components::RowState::current(on),
-                            crate::components::TREE_ROW_H,
-                            &p,
-                        )
-                        .debug_selector(move || format!("hierarchy-row-{r}"))
-                        .pl(px(6. + 16. * n.depth as f32))
-                        .pr(px(8.))
-                        .gap(px(5.))
-                        .cursor_pointer()
-                        .child(
-                            div()
-                                .id(("hierarchy-fold", r))
-                                .flex_none()
-                                .w(px(12.))
-                                .when(!leaf, |d| {
-                                    d.child(icon(
-                                        if n.open { Icon::ChevronDown } else { Icon::ChevronRight },
-                                        12.,
-                                        p.fg_dim,
-                                    ))
+            None => crate::components::scrolled(
+                "hierarchy-rows",
+                uniform_list("hierarchy-rows", rows.len(), move |range, _, _| {
+                    range
+                        .map(|r| {
+                            let i = rows[r];
+                            let n = &nodes[i];
+                            let leaf = n.children.as_ref().is_some_and(Vec::is_empty);
+                            let (this, this2) = (this.clone(), this.clone());
+                            let on = selected == Some(i);
+                            crate::components::list_row_h(
+                                ("hierarchy-row", r),
+                                crate::components::RowState::current(on),
+                                crate::components::TREE_ROW_H,
+                                &p,
+                            )
+                            .debug_selector(move || format!("hierarchy-row-{r}"))
+                            .pl(px(6. + 16. * n.depth as f32))
+                            .pr(px(8.))
+                            .gap(px(5.))
+                            .cursor_pointer()
+                            .child(
+                                div()
+                                    .id(("hierarchy-fold", r))
+                                    .flex_none()
+                                    .w(px(12.))
+                                    .when(!leaf, |d| {
+                                        d.child(icon(
+                                            if n.open { Icon::ChevronDown } else { Icon::ChevronRight },
+                                            12.,
+                                            p.fg_dim,
+                                        ))
+                                    })
+                                    .on_click(move |_, _, cx| {
+                                        cx.stop_propagation();
+                                        this2.update(cx, |w, cx| w.toggle(i, cx));
+                                    }),
+                            )
+                            .child(symbols::badge(n.kind, &p))
+                            .child(div().flex_none().whitespace_nowrap().child(n.name.clone()))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_color(p.weak())
+                                    .child(n.detail.clone()),
+                            )
+                            .on_click(move |e, _, cx| {
+                                this.update(cx, |w, cx| {
+                                    w.open(i, cx);
+                                    if e.click_count() >= 2 {
+                                        w.toggle(i, cx);
+                                    }
                                 })
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    this2.update(cx, |w, cx| w.toggle(i, cx));
-                                }),
-                        )
-                        .child(symbols::badge(n.kind, &p))
-                        .child(div().flex_none().whitespace_nowrap().child(n.name.clone()))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_color(p.weak())
-                                .child(n.detail.clone()),
-                        )
-                        .on_click(move |e, _, cx| {
-                            this.update(cx, |w, cx| {
-                                w.open(i, cx);
-                                if e.click_count() >= 2 {
-                                    w.toggle(i, cx);
-                                }
                             })
                         })
-                    })
-                    .collect()
-            })
-            .flex_1()
+                        .collect()
+                })
+                .track_scroll(&self.scroll)
+                .flex_1(),
+                &self.scroll,
+            )
             .into_any_element(),
         };
         div()

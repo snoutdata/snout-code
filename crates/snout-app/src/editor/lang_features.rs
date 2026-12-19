@@ -677,7 +677,7 @@ impl EditorPanel {
             .border_1()
             .border_color(p.border)
             .shadow_md()
-            .font_family(look::MONO)
+            .font_family(look::mono_font(cx))
             .text_size(px(font_size(cx) - 1.))
             .text_color(p.fg)
             .children(parts);

@@ -279,6 +279,26 @@ fn the_column_says_who_changed_each_line_and_follows_typing(cx: &mut TestAppCont
     for b in ["blame-card", "blame-card-diff", "blame-card-log", "blame-card-copy", "blame-card-previous"] {
         assert!(cx.debug_bounds(b).is_some(), "{b}");
     }
+    // A card opened near the editor's right edge stays inside the editor.
+    let area = cx.update(|_, cx| e.read(cx).state.read(cx).input_bounds());
+    cx.update(|_, cx| {
+        e.update(cx, |e, cx| {
+            let at = gpui::point(area.right() - gpui::px(60.), area.top() + gpui::px(40.));
+            e.blame.card = Some(crate::editor::blame::LineCard { line: 13, at });
+            cx.notify();
+        })
+    });
+    pump(cx, 100);
+    let card = cx.debug_bounds("blame-card").expect("the card");
+    assert!(card.right() <= area.right() && card.left() >= area.left(), "{card:?} in {area:?}");
+    cx.update(|_, cx| {
+        e.update(cx, |e, cx| {
+            e.blame.card =
+                Some(crate::editor::blame::LineCard { line: 20, at: gpui::point(gpui::px(200.), gpui::px(200.)) });
+            cx.notify();
+        })
+    });
+    pump(cx, 100);
     let c = cx.debug_bounds("blame-card-previous").unwrap().center();
     cx.simulate_click(c, gpui::Modifiers::none());
     pump_until(cx, "the previous revision", |cx| {

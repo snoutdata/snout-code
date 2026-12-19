@@ -2203,7 +2203,7 @@ impl SettingsView {
                 .gap(px(8.))
                 .py(px(2.))
                 .child(crate::components::icon(IconName::Variable, 13., p.fg_dim))
-                .child(div().font_family(look::MONO).text_size(px(12.5)).child(format!("{name}={value}")))
+                .child(div().font_family(look::mono_font(cx)).text_size(px(12.5)).child(format!("{name}={value}")))
                 .child(
                     crate::components::IconButton::new(
                         SharedString::from(id),

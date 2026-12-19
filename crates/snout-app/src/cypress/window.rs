@@ -95,6 +95,8 @@ pub struct CypressWindow {
     /// The file of the editor tab in front: its spec row is marked.
     pub active: Option<PathBuf>,
     focus: FocusHandle,
+    /// The list's scroll, for its scrollbar.
+    scroll: gpui::UniformListScrollHandle,
 }
 
 crate::panels::panel!(CypressWindow, "Cypress", |_, _| "Cypress".into(), true);
@@ -111,6 +113,7 @@ impl CypressWindow {
             seen: (None, None, false),
             active: None,
             focus: cx.focus_handle(),
+            scroll: gpui::UniformListScrollHandle::new(),
         };
         this.tests_changed(cx);
         this
@@ -502,7 +505,7 @@ impl Render for CypressWindow {
         } else {
             let tests = self.tests.clone();
             let active = self.active.clone();
-            uniform_list("cypress-specs", count, move |range, _, cx| {
+            let list = uniform_list("cypress-specs", count, move |range, _, cx| {
                 let p = palette(cx);
                 range
                     .map(|i| {
@@ -565,10 +568,11 @@ impl Render for CypressWindow {
                     })
                     .collect()
             })
+            .track_scroll(&self.scroll)
             .flex_1()
             .w_full()
-            .py(px(2.))
-            .into_any_element()
+            .py(px(2.));
+            crate::components::scrolled("cypress-specs", list, &self.scroll).into_any_element()
         };
         let show = div()
             .id("cypress-show-results")

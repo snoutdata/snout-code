@@ -918,6 +918,7 @@ title-configurations-appear-once-the-java-engine-is-ready = As configurações a
 title-no-configurations-yet = Nenhuma configuração ainda
 title-stop-f2 = Parar (⌘F2)
 title-search-everywhere-a = Pesquisar em todo lugar (⇧⌘A)
+title-open-a-project-to-search-it = Abra um projeto para pesquisar nele.
 title-settings = Configurações (⌘,)
 title-the-current-file = o arquivo atual
 title-rerun-r = Executar { $what } novamente (⌃R)

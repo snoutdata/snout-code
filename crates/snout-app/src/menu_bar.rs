@@ -211,10 +211,9 @@ impl Render for MenuBar {
                     )
                     .when_some(open.as_ref().filter(|(i, _)| *i == ix).map(|(_, m)| m.clone()), |d, popup| {
                         d.child(deferred(
-                            anchored()
-                                .anchor(gpui::Anchor::TopLeft)
-                                .snap_to_window_with_margin(px(8.))
-                                .child(div().occlude().mt(px(26.)).child(popup)),
+                            anchored().anchor(gpui::Anchor::TopLeft).snap_to_window_with_margin(px(8.)).child(
+                                div().debug_selector(|| "menu-bar-popup".into()).occlude().mt(px(2.)).child(popup),
+                            ),
                         ))
                     })
                     .into_any_element()
@@ -228,7 +227,7 @@ impl Render for MenuBar {
             .flex()
             .items_center()
             .gap(px(1.))
-            .text_size(px(crate::look::BODY))
+            .text_size(px(crate::look::ui_size(cx)))
             .text_color(p.fg)
             .children(buttons)
             .into_any_element()
@@ -270,7 +269,7 @@ impl MenuBar {
                     anchored()
                         .anchor(gpui::Anchor::TopLeft)
                         .snap_to_window_with_margin(px(8.))
-                        .child(div().occlude().mt(px(28.)).child(popup)),
+                        .child(div().debug_selector(|| "menu-bar-popup".into()).occlude().mt(px(2.)).child(popup)),
                 ))
             })
     }
@@ -304,6 +303,16 @@ mod tests {
         cx.run_until_parked();
         assert!(cx.debug_bounds("menu-bar-0").is_some() && cx.debug_bounds("menu-bar-1").is_some());
         assert!(cx.debug_bounds("menu-bar-all").is_none(), "a wide window shows every menu");
+        let file = cx.debug_bounds("menu-bar-0").unwrap();
+        cx.simulate_click(file.center(), Modifiers::none());
+        cx.run_until_parked();
+        let popup = cx.debug_bounds("menu-bar-popup").expect("the menu opens");
+        assert!(
+            (px(0.)..=px(4.)).contains(&(popup.top() - file.bottom())),
+            "right under its button: {popup:?} {file:?}"
+        );
+        cx.simulate_click(file.center(), Modifiers::none());
+        cx.run_until_parked();
 
         cx.simulate_resize(size(px(800.), px(500.)));
         cx.run_until_parked();
@@ -313,6 +322,11 @@ mod tests {
         cx.simulate_click(button.center(), Modifiers::none());
         cx.run_until_parked();
         assert_eq!(cx.update(|_, cx| menu.read(cx).open_menu()), Some(ALL), "and it opens");
+        let popup = cx.debug_bounds("menu-bar-popup").unwrap();
+        assert!(
+            (px(0.)..=px(4.)).contains(&(popup.top() - button.bottom())),
+            "right under the button: {popup:?} {button:?}"
+        );
 
         // Wide again, with that menu open: nothing is left hanging from a button that went.
         cx.simulate_resize(size(px(FOLD_BELOW_W + 100.), px(700.)));

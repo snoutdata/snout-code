@@ -29,8 +29,8 @@ use snout_core::{
 
 use crate::art::{drawing, glyph};
 use crate::components::{
-    Column, RowState, TableColumns, file_label, path_text, state_pill, state_pills, table, table_header, table_row,
-    tight_state_pills,
+    Column, RowState, TableColumns, file_label, path_text, scrolled, state_pill, state_pills, table, table_header,
+    table_row, tight_state_pills,
 };
 use crate::look::{self, BODY, MONO, MONO_SIZE, Trigger, pane, separator, title, weak};
 use crate::model::{Action, Model, ModelEvent, SortColumn, StartPoint};
@@ -224,6 +224,9 @@ pub struct GitView {
     journal_focus: FocusHandle,
     /// Which of them has it, as of this frame: files, commit files, Journal.
     focused: (bool, bool, bool),
+    /// The files' and the commit's files' scroll, for their scrollbars.
+    files_scroll: gpui::UniformListScrollHandle,
+    commit_files_scroll: gpui::UniformListScrollHandle,
     /// The Journal's scroll, and the commit last brought into sight (from an editor's
     /// annotations, say).
     journal_scroll: gpui::UniformListScrollHandle,
@@ -353,6 +356,8 @@ impl GitView {
             commit_focus: cx.focus_handle(),
             journal_focus: cx.focus_handle(),
             focused: (false, false, false),
+            files_scroll: gpui::UniformListScrollHandle::new(),
+            commit_files_scroll: gpui::UniformListScrollHandle::new(),
             journal_scroll: gpui::UniformListScrollHandle::new(),
             journal_shown: None,
             diff_scroll: gpui::UniformListScrollHandle::new(),
@@ -1277,9 +1282,10 @@ impl GitView {
                     })
                     .collect()
             })
+            .track_scroll(&self.files_scroll)
             .flex_1();
             let focus = self.files_focus.clone();
-            table(header, list)
+            table(header, scrolled("files", list, &self.files_scroll))
                 .track_focus(&self.files_focus)
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| focus.focus(window, cx))
                 .on_mouse_down(MouseButton::Right, {
@@ -1574,7 +1580,7 @@ impl GitView {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scrollbar()
-                    .font_family(MONO)
+                    .font_family(look::mono_font(cx))
                     .text_size(px(MONO_SIZE))
                     .children(m.output.iter().map(|l| {
                         div().text_color(if l.error { p.error } else { p.fg }).child(look::text(l.text.clone()))
@@ -1627,6 +1633,7 @@ impl GitView {
                 self.journal_scroll.scroll_to_item(k, gpui::ScrollStrategy::Center);
             }
         }
+        let mono = look::mono_font(cx);
         let list = uniform_list("journal", rows.len(), move |range, _, _| {
             range
                 .map(|k| {
@@ -1706,7 +1713,7 @@ impl GitView {
                             crate::components::dim(c.author.clone(), &p).into_any_element(),
                             crate::components::dim(c.date.clone(), &p).into_any_element(),
                             div()
-                                .font_family(MONO)
+                                .font_family(mono.clone())
                                 .text_size(px(MONO_SIZE - 1.))
                                 .text_color(p.fg_dim)
                                 .child(c.short_id.clone())
@@ -1769,10 +1776,13 @@ impl GitView {
         .track_scroll(&self.journal_scroll)
         .flex_1();
         let focus = self.journal_focus.clone();
-        table(table_header("journal-head", &self.journal_columns, None, None, cx), list)
-            .track_focus(&self.journal_focus)
-            .on_any_mouse_down(move |_, window, cx| focus.focus(window, cx))
-            .into_any_element()
+        table(
+            table_header("journal-head", &self.journal_columns, None, None, cx),
+            scrolled("journal", list, &self.journal_scroll),
+        )
+        .track_focus(&self.journal_focus)
+        .on_any_mouse_down(move |_, window, cx| focus.focus(window, cx))
+        .into_any_element()
     }
 
     // ----- Commit view -------------------------------------------------------------------
@@ -1880,15 +1890,19 @@ impl GitView {
                     .collect()
             }
         })
+        .track_scroll(&self.commit_files_scroll)
         .flex_1();
         let files_body = if d.files.is_empty() {
             look::art_note(snout_core::art::clean(), "", ts!("git-this-commit-changes-no-files"), cx)
         } else {
             let focus = self.commit_focus.clone();
-            table(table_header("commit-files-head", &self.commit_columns, None, None, cx), list)
-                .track_focus(&self.commit_focus)
-                .on_any_mouse_down(move |_, window, cx| focus.focus(window, cx))
-                .into_any_element()
+            table(
+                table_header("commit-files-head", &self.commit_columns, None, None, cx),
+                scrolled("commit-files", list, &self.commit_files_scroll),
+            )
+            .track_focus(&self.commit_focus)
+            .on_any_mouse_down(move |_, window, cx| focus.focus(window, cx))
+            .into_any_element()
         };
         let show_commit_id = self.middle_w - self.details_width() >= 260.;
         let files = pane(&p)
@@ -1937,7 +1951,7 @@ impl GitView {
                     m.log.iter().find(|c| &c.id == parent).map(|c| c.summary.clone()).unwrap_or_default().into();
                 div()
                     .id(("parent", i))
-                    .font_family(MONO)
+                    .font_family(look::mono_font(cx))
                     .text_size(px(MONO_SIZE))
                     .text_color(if p.dark { p.accent } else { p.fg })
                     .cursor_pointer()
@@ -2006,7 +2020,7 @@ impl GitView {
                                             .flex_1()
                                             .min_w_0()
                                             .truncate()
-                                            .font_family(MONO)
+                                            .font_family(look::mono_font(cx))
                                             .text_size(px(look::SMALL))
                                             .child(look::text(d.id.clone())),
                                     )
@@ -2133,7 +2147,7 @@ impl GitView {
                                 .bg(p.card)
                                 .border_1()
                                 .border_color(p.border)
-                                .font_family(crate::look::MONO)
+                                .font_family(look::mono_font(cx))
                                 .text_size(px(12.))
                                 .child(look::text(said)),
                         )
@@ -2464,7 +2478,7 @@ fn diff_body(
     })
     .track_scroll(scroll)
     .flex_1()
-    .font_family(MONO)
+    .font_family(look::mono_font(cx))
     .text_size(px(MONO_SIZE));
     div()
         .flex_1()
@@ -2485,7 +2499,7 @@ fn diff_body(
                     .child(div().flex_1().child(right.to_owned())),
             )
         })
-        .child(list)
+        .child(scrolled(id, list, scroll))
         .into_any_element()
 }
 

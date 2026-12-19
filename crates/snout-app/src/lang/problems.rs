@@ -672,6 +672,7 @@ impl Render for ProblemsPanel {
         .track_scroll(&self.scroll)
         .flex_1()
         .px(px(4.));
+        let list = crate::components::scrolled("problems-list", list, &self.scroll);
         let empty = self.rows.is_empty();
         let actions = self.actions.as_ref().map(|list| {
             let agent = crate::agents::console_agent(cx);

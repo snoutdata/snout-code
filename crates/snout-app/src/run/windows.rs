@@ -679,6 +679,7 @@ impl RunWindow {
                     .px(px(8.))
                     .py(px(4.)),
             )
+            .vertical_scrollbar(&self.console)
             .context_menu(menu)
             .into_any_element()
     }

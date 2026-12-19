@@ -2123,6 +2123,44 @@ fn a_file_in_no_repository_named_at_the_start_opens_with_no_project(cx: &mut Tes
 }
 
 #[gpui::test]
+fn search_everywhere_with_no_project_says_why(cx: &mut TestAppContext) {
+    let (model, ws, cx) = open(cx, Settings::default());
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.search_everywhere(w, cx)));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        assert!(ws.read(cx).search.is_none(), "no box to search nothing in");
+        assert_eq!(model.read(cx).message, ts!("title-open-a-project-to-search-it"), "it says why");
+    });
+}
+
+#[gpui::test]
+fn the_search_list_follows_the_selection_down_past_its_bottom(cx: &mut TestAppContext) {
+    let dir = plain_folder("search-follows");
+    for i in 0..60 {
+        std::fs::write(dir.join(format!("file{i:02}.txt")), "x\n").unwrap();
+    }
+    let (model, ws, cx) = open(cx, Settings::default());
+    act(&model, cx, Action::OpenPath(dir.clone()));
+    wait_for_open(&model, cx);
+    cx.update(|w, cx| ws.update(cx, |ws, cx| ws.search_everywhere(w, cx)));
+    let start = std::time::Instant::now();
+    while cx.update(|_, cx| ws.read(cx).search.as_ref().map_or(0, |s| s.read(cx).items.len())) < 60 {
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "the files are listed");
+        cx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    for _ in 0..40 {
+        cx.dispatch_action(crate::search::SearchDown);
+    }
+    cx.run_until_parked();
+    assert_eq!(cx.update(|_, cx| ws.read(cx).search.as_ref().unwrap().read(cx).selected), 40);
+    let (row, list) = (cx.debug_bounds("search-selected"), cx.debug_bounds("search-box").unwrap());
+    let row = row.expect("the selected row is drawn: the list scrolled to it");
+    assert!(row.top() >= list.top() && row.bottom() <= list.bottom(), "{row:?} in {list:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
 fn a_folder_that_is_gone_still_says_so(cx: &mut TestAppContext) {
     let dir = scratch_dir("plain-gone").join("not-there");
     let (model, _ws, cx) = open(cx, Settings::default());
