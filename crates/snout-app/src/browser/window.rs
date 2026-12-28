@@ -42,6 +42,9 @@ const BURST: Duration = Duration::from_millis(250);
 /// How long a page is left to settle before it is asked for its picture.
 const SETTLE: Duration = Duration::from_millis(150);
 
+/// How often in a row a page is given its size again when its pictures come at another.
+const TRIES: u32 = 5;
+
 /// The text selected in the page (a password's stays there).
 const SELECTED: &str = "(() => { const a = document.activeElement; \
     if (a && a.type !== 'password' && typeof a.selectionStart === 'number') \
@@ -141,6 +144,11 @@ struct Page {
     /// The size the page was last given, and the message that did it while unanswered.
     size: (u32, u32),
     resizing: Option<u64>,
+    /// The last picture the page sent by itself was of another size than the page's. Its first
+    /// page leaves the browser taking pictures of the size of its own window, though the page
+    /// is laid out as asked: given its size again, it takes them at that.
+    stray: bool,
+    tries: u32,
     /// The device pixels to one of the page, as the browser was started with.
     scale: f32,
     /// The exact picture asked for, while unanswered.
@@ -155,6 +163,20 @@ struct Page {
     copying: Option<(u64, bool)>,
     /// What the page asks with a dialog, which holds it until answered.
     dialog: Option<Dialog>,
+    opening: Option<Opening>,
+}
+
+/// A page on its way, for the log: a slow one says there where its time went.
+struct Opening {
+    asked: Instant,
+    answered: bool,
+    seen: bool,
+}
+
+impl Opening {
+    fn note(&self, what: &str) {
+        eprintln!("[browser] {what} {} ms after it was asked for", self.asked.elapsed().as_millis());
+    }
 }
 
 struct Dialog {
@@ -173,6 +195,8 @@ impl Page {
             screen: Screen::default(),
             size,
             resizing: None,
+            stray: false,
+            tries: 0,
             scale,
             shooting: None,
             moving: None,
@@ -181,6 +205,7 @@ impl Page {
             next_wheel: None,
             copying: None,
             dialog: None,
+            opening: None,
         }
     }
 
@@ -190,22 +215,44 @@ impl Page {
         Some(self.client.send(Some(session), method, params))
     }
 
+    /// Take a picture the page sent by itself.
+    fn take(&mut self, frame: Frame, stale: &mut Vec<Arc<RenderImage>>) {
+        self.screen.take(frame, &self.client, stale);
+        self.stray = !self.fits();
+        if !self.stray {
+            self.tries = 0;
+        }
+    }
+
+    fn navigate(&mut self, url: &str) -> Option<u64> {
+        self.tries = 0;
+        self.opening = Some(Opening { asked: Instant::now(), answered: false, seen: false });
+        self.send("Page.navigate", json!({ "url": url }))
+    }
+
     fn resize(&mut self) {
-        let (width, height) = self.size;
+        self.resizing = self.lay_out(self.size);
+    }
+
+    fn lay_out(&self, (width, height): (u32, u32)) -> Option<u64> {
         let metrics = json!({ "width": width, "height": height, "deviceScaleFactor": 0, "mobile": false });
-        self.resizing = self.send("Emulation.setDeviceMetricsOverride", metrics);
+        self.send("Emulation.setDeviceMetricsOverride", metrics)
     }
 
     /// Whether the picture may not be the page as it is: a change after it was skipped, or it
     /// was taken at another size. After a new size, a page that then stays still may send
     /// nothing more than one of the pictures on the way there.
     fn unsure(&self) -> bool {
-        let fits = self.screen.image.as_ref().is_some_and(|image| {
+        self.screen.unsure || !self.fits() || (self.stray && self.tries < TRIES)
+    }
+
+    /// Whether the picture is of the page at the size it has.
+    fn fits(&self) -> bool {
+        self.screen.image.as_ref().is_some_and(|image| {
             let taken = image.size(0);
             let near = |taken: i32, page: u32| (taken as f32 - page as f32 * self.scale).abs() <= 2.;
             near(taken.width.0, self.size.0) && near(taken.height.0, self.size.1)
-        });
-        self.screen.unsure || !fits
+        })
     }
 
     /// Ask for the page's picture as it is, once the page is still. False when there is nothing
@@ -219,9 +266,19 @@ impl Page {
         if self.screen.paused || self.dialog.is_some() || !self.unsure() {
             return false;
         }
+        if self.resizing.is_some() {
+            return true;
+        }
+        if self.stray && self.tries < TRIES {
+            // The same size again would change nothing: a pixel off, and back.
+            self.stray = false;
+            self.tries += 1;
+            self.lay_out((self.size.0, self.size.1 + 1));
+            self.resize();
+        }
+        // A page with an animation is never still: a picture of another size does not wait for it.
         let still = self.screen.last.is_none_or(|l| l.elapsed() >= SETTLE);
-        if still
-            && self.resizing.is_none()
+        if (still || !self.fits())
             && let Some(session) = self.screen.session.as_deref()
         {
             self.screen.unsure = false;
@@ -238,6 +295,7 @@ impl Page {
         let now = (side(room.width), side(room.height));
         if self.size != now && self.resizing.is_none() && self.screen.session.is_some() {
             self.size = now;
+            self.tries = 0;
             self.resize();
         }
     }
@@ -469,7 +527,7 @@ impl BrowserWindow {
         self.url.clone_from(&url);
         self.address.update(cx, |a, cx| a.set_value(url.clone(), window, cx));
         window.focus(&self.focus, cx);
-        let navigated = self.page().is_some_and(|p| p.send("Page.navigate", json!({ "url": url })).is_some());
+        let navigated = self.page().is_some_and(|p| p.navigate(&url).is_some());
         if !navigated {
             self.wanted = Some(url);
             if matches!(self.state, State::Idle | State::Failed(..)) {
@@ -485,11 +543,13 @@ impl BrowserWindow {
             (side(b.size.width), side(b.size.height))
         });
         let (scale, svg) = (window.scale_factor(), cx.svg_renderer());
+        let asked = Instant::now();
         // Always on this machine, whichever the project is on: its ports are forwarded here.
         let job = cx.background_executor().spawn(async move {
             let host = snout_host::local();
             let program = super::find(&*host).ok_or(None)?;
             let browser = super::launch(&program, size, scale).map_err(Some)?;
+            eprintln!("[browser] {} started in {} ms", program.name, asked.elapsed().as_millis());
             let (client, events) = Client::connect(&*host, browser.port, Some(&browser.path), svg).map_err(Some)?;
             Ok::<_, Option<String>>((browser, client, events))
         });
@@ -578,7 +638,11 @@ impl BrowserWindow {
             }
             Event::Frame(frame) => {
                 if page.screen.session.as_ref() == Some(&frame.session) {
-                    page.screen.take(frame, &page.client, &mut self.stale);
+                    page.take(frame, &mut self.stale);
+                    if let Some(o) = page.opening.as_mut().filter(|o| o.answered && !o.seen) {
+                        o.seen = true;
+                        o.note("the page's first picture came");
+                    }
                     cx.notify();
                     self.settle(cx);
                 }
@@ -636,7 +700,7 @@ impl BrowserWindow {
                 page.resize();
                 page.screen.start(&page.client);
                 if let Some(url) = wanted {
-                    page.send("Page.navigate", json!({ "url": url }));
+                    page.navigate(&url);
                     self.wanted = None;
                 }
                 self.settle(cx);
@@ -655,7 +719,18 @@ impl BrowserWindow {
             _ if session.is_none() || session != page.screen.session => {}
             "Page.windowOpen" => {
                 if let Some(url) = params["url"].as_str().and_then(super::address) {
-                    page.send("Page.navigate", json!({ "url": url }));
+                    page.navigate(&url);
+                }
+            }
+            "Page.frameNavigated" if params["frame"]["parentId"].is_null() => {
+                if let Some(o) = page.opening.as_mut().filter(|o| !o.answered) {
+                    o.answered = true;
+                    o.note("the page answered");
+                }
+            }
+            "Page.loadEventFired" => {
+                if let Some(o) = page.opening.as_ref().filter(|o| o.answered) {
+                    o.note("the page had loaded");
                 }
             }
             "Page.frameStartedLoading" | "Page.frameStoppedLoading" => {
@@ -1038,6 +1113,7 @@ impl BrowserWindow {
             .debug_selector(|| "browser-page".into())
             .flex_1()
             .min_h_0()
+            .relative()
             .overflow_hidden()
             .bg(gpui::white())
             .track_focus(&self.focus)
@@ -1065,6 +1141,18 @@ impl BrowserWindow {
                 )
                 .size_full(),
             )
+            .when(self.loading, |d| {
+                // Over the page, which keeps its size.
+                let width = self.bounds.map_or(0., |b| f32::from(b.size.width));
+                d.child(
+                    div()
+                        .debug_selector(|| "browser-loading".into())
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .child(crate::status::progress_bar(None, width, &palette(cx))),
+                )
+            })
             .into_any_element()
     }
 

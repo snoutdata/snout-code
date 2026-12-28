@@ -10,7 +10,7 @@ This window is new, and some of it is still missing: see [What it does not do ye
 
 Type an address and press Enter. `localhost:3000`, `:3000` and `3000` all open the application on that port of your machine, and `example.com` opens that site. Only web addresses open: a file's path does not.
 
-The page is live: click it, scroll it and type in it, accents included. When a page asks something in a dialog, the question shows in a line above the page, with its buttons.
+The page is live: click it, scroll it and type in it, accents included. While it loads, a bar slides along its top. When a page asks something in a dialog, the question shows in a line above the page, with its buttons.
 
 | Keys | What they do |
 |---|---|

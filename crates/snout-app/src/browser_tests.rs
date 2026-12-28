@@ -335,39 +335,118 @@ fn the_picture_is_made_certain_once_the_page_is_still(cx: &mut TestAppContext) {
         cx.executor().advance_clock(Duration::from_millis(170));
         cx.run_until_parked();
     };
+    // Every size the page is given is taken; the exact pictures asked for since the last look.
+    let asked = |cx: &mut VisualTestContext| {
+        let mut shots = Vec::new();
+        for m in b.sent.try_iter().map(|m| serde_json::from_str::<Value>(&m).unwrap()).collect::<Vec<_>>() {
+            let id = m["id"].as_u64().unwrap();
+            match m["method"].as_str().unwrap() {
+                "Emulation.setDeviceMetricsOverride" => {
+                    b.events.unbounded_send(Event::Answer { id, result: Ok(json!({})) }).unwrap()
+                }
+                "Page.captureScreenshot" => shots.push(id),
+                _ => {}
+            }
+        }
+        cx.run_until_parked();
+        shots
+    };
     // The page took its new size.
-    for m in b.sent("Emulation.setDeviceMetricsOverride") {
-        b.events.unbounded_send(Event::Answer { id: m.0, result: Ok(json!({})) }).unwrap();
-    }
-    cx.run_until_parked();
-    for m in b.sent("Emulation.setDeviceMetricsOverride") {
-        b.events.unbounded_send(Event::Answer { id: m.0, result: Ok(json!({})) }).unwrap();
-    }
+    asked(cx);
+    asked(cx);
     // Only a picture from before it did.
     b.events.unbounded_send(Event::Frame(frame(1000., 700.))).unwrap();
     cx.run_until_parked();
     later(cx);
-    let asked = b.sent("Page.captureScreenshot");
-    assert_eq!(asked.len(), 1, "an exact picture is asked for");
-    b.events.unbounded_send(Event::Shot { id: asked[0].0, frame: Some(frame(w, h)) }).unwrap();
+    let shots = asked(cx);
+    assert_eq!(shots.len(), 1, "an exact picture is asked for");
+    b.events.unbounded_send(Event::Shot { id: shots[0], frame: Some(frame(w, h)) }).unwrap();
     cx.run_until_parked();
     later(cx);
     later(cx);
-    assert_eq!(b.sent("Page.captureScreenshot").len(), 0, "and it will do");
+    assert_eq!(asked(cx).len(), 0, "and it will do");
 
     // One picture alone (a caret that blinks) is all there is to see.
     b.events.unbounded_send(Event::Frame(frame(w, h))).unwrap();
     cx.run_until_parked();
     later(cx);
     later(cx);
-    assert_eq!(b.sent("Page.captureScreenshot").len(), 0);
+    assert_eq!(asked(cx).len(), 0);
     // Several in a row may have left out the last.
     for _ in 0..3 {
         b.events.unbounded_send(Event::Frame(frame(w, h))).unwrap();
     }
     cx.run_until_parked();
     later(cx);
-    assert_eq!(b.sent("Page.captureScreenshot").len(), 1);
+    assert_eq!(asked(cx).len(), 1);
+}
+
+/// After its first page the browser may go on sending pictures of the size of its own window,
+/// also of a page that never stands still: the page is given its size again, a few times at
+/// most, and an exact picture is asked for meanwhile.
+#[gpui::test]
+fn pictures_of_another_size_give_the_page_its_size_again(cx: &mut TestAppContext) {
+    let (b, cx) = Played::new("browser-stray", cx);
+    let page = cx.debug_bounds("browser-page").unwrap();
+    let (w, h) = (f32::from(page.size.width).round() as u32, f32::from(page.size.height).round() as u32);
+    let picture = |w: u32, h: u32| {
+        let pixels = image::RgbaImage::new(w * 2, h * 2);
+        let image = Arc::new(gpui::RenderImage::new(vec![image::Frame::new(pixels)]));
+        Event::Frame(Frame { session: "S".into(), image, width: w as f32, height: h as f32 })
+    };
+    // The sizes given and the exact pictures asked for while `n` pictures of a size come; every
+    // size given is taken.
+    let play = |cx: &mut VisualTestContext, (pw, ph): (u32, u32), n: u32| {
+        let (mut sizes, mut exact) = (Vec::new(), 0);
+        for _ in 0..n {
+            b.events.unbounded_send(picture(pw, ph)).unwrap();
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(40));
+            cx.executor().advance_clock(Duration::from_millis(40));
+            cx.run_until_parked();
+            for m in b.sent.try_iter().map(|m| serde_json::from_str::<Value>(&m).unwrap()) {
+                let id = m["id"].as_u64().unwrap();
+                match m["method"].as_str().unwrap() {
+                    "Emulation.setDeviceMetricsOverride" => {
+                        sizes.push((m["params"]["width"].as_u64().unwrap(), m["params"]["height"].as_u64().unwrap()));
+                        b.events.unbounded_send(Event::Answer { id, result: Ok(json!({})) }).unwrap();
+                    }
+                    "Page.captureScreenshot" => {
+                        exact += 1;
+                        b.events.unbounded_send(Event::Shot { id, frame: None }).unwrap();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        (sizes, exact)
+    };
+    // Right from the start: nothing to put right.
+    play(cx, (w, h), 6);
+    assert_eq!(play(cx, (w, h), 10).0, []);
+    let (sizes, exact) = play(cx, (500, h - 80), 10);
+    assert_eq!(sizes[..2], [(w.into(), u64::from(h) + 1), (w.into(), h.into())]);
+    assert!(exact > 0, "it does not wait for a page that never stands still");
+    // It is not given for ever.
+    play(cx, (500, h - 80), 40);
+    assert_eq!(play(cx, (500, h - 80), 10).0, []);
+    // Right again, and then not: it is given again.
+    play(cx, (w, h), 6);
+    assert!(!play(cx, (500, h - 80), 10).0.is_empty());
+}
+
+/// A page that loads says so, or a slow one is a white window.
+#[gpui::test]
+fn a_page_that_loads_shows_it(cx: &mut TestAppContext) {
+    let (b, cx) = Played::new("browser-loading", cx);
+    assert!(cx.debug_bounds("browser-loading").is_none());
+    b.say(Some("S"), "Page.frameStartedLoading", json!({ "frameId": "T" }), cx);
+    assert!(cx.debug_bounds("browser-loading").is_some());
+    // A frame within the page is not the page.
+    b.say(Some("S"), "Page.frameStoppedLoading", json!({ "frameId": "inner" }), cx);
+    assert!(cx.debug_bounds("browser-loading").is_some());
+    b.say(Some("S"), "Page.frameStoppedLoading", json!({ "frameId": "T" }), cx);
+    assert!(cx.debug_bounds("browser-loading").is_none());
 }
 
 /// An app that crashed ended nothing: the next one ends the browser it left, and its profile
@@ -393,6 +472,11 @@ fn a_browser_left_by_an_app_that_is_gone_is_ended() {
     let (mine, mut child) = browser(std::process::id());
     std::thread::sleep(Duration::from_millis(200));
     crate::browser::sweep(&*host, &dir);
+    // Asked to end, it takes a moment to be gone. It never ends by itself.
+    let start = Instant::now();
+    while orphan.try_wait().unwrap().is_none() && start.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
     let (ended, runs) = (orphan.try_wait().unwrap().is_some(), child.try_wait().unwrap().is_none());
     for c in [&mut orphan, &mut child] {
         let _ = c.kill();
@@ -506,6 +590,24 @@ fn a_real_page_is_shown_clicked_scrolled_and_typed_in(cx: &mut TestAppContext) {
         ..Default::default()
     });
     wait("the page scrolls down", cx, |_| heard("/scrolled=").last().is_some_and(|s| s == "/scrolled=300"));
+    // The pictures that come while it scrolls have the page's size too, not only the exact one
+    // once it rests.
+    let scale = cx.update(|w, _| w.scale_factor());
+    let mut right = 0;
+    let mut turn = 0.;
+    wait("the page keeps its size while it scrolls", cx, |cx| {
+        turn = if turn < 0. { 40. } else { -40. };
+        cx.simulate_event(gpui::ScrollEvent {
+            position: page.center(),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(turn))),
+            ..Default::default()
+        });
+        let size = cx.update(|_, cx| browser.read(cx).picture_size());
+        let near = |taken: u32, page: gpui::Pixels| (taken as f32 - f32::from(page).round() * scale).abs() <= 2.;
+        let fits = size.is_some_and(|(pw, ph)| near(pw, page.size.width) && near(ph, page.size.height));
+        right = if fits { right + 1 } else { 0 };
+        right > 40
+    });
 
     // The browser goes with the window's page.
     let profile = cx.update(|_, cx| browser.read(cx).profile().map(Path::to_path_buf)).expect("a profile of its own");
