@@ -124,8 +124,10 @@ fn pump(from: Box<dyn Read + Send>, stream: Stream, tx: Sender, open: Arc<std::s
 
 impl Runs {
     /// Start session `id`'s process on the host.
-    pub(super) fn spawn_process(&mut self, id: u64, launch: ProcessLaunch, cx: &mut Context<Self>) {
+    pub(super) fn spawn_process(&mut self, id: u64, mut launch: ProcessLaunch, cx: &mut Context<Self>) {
         let host = crate::host::host(cx);
+        let watched =
+            if crate::browser::watch::on(cx) { crate::browser::watch::prepare(&*host, &mut launch) } else { None };
         let mut cmd = Cmd::new(&launch.program).args(&launch.args).cwd(&launch.cwd);
         for (k, v) in &launch.env {
             cmd = cmd.env(k, v);
@@ -178,6 +180,9 @@ impl Runs {
                 if let Some(s) = self.session_mut(id) {
                     s.pid = pid;
                     s.process = Some(handle);
+                }
+                if let Some(source) = watched {
+                    cx.emit(super::RunsEvent::Watch(id, source));
                 }
             }
             Err(e) => {

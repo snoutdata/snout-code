@@ -85,7 +85,7 @@ The debugger is js-debug, Microsoft's JavaScript debugger. SnoutCode downloads i
 The **Tests** window opens on its own when a run starts. Its button is at the bottom of the left stripe, with the number of failed tests on it.
 
 - **The summary bar** shows the run's progress, how many tests passed, failed, were flaky (they passed on a retry) or skipped, the time taken and, while it runs, about how long is left (from the tests' past times). Next to it are the environment, **Watch**, **Rerun failed**, and **Run all** or **Stop**.
-- **Watch** runs the next runs with the browsers showing, one test at a time (`--headed --workers=1`).
+- **Watch** runs the next runs with the browsers showing, one test at a time (`--headed --workers=1`). To see them inside SnoutCode, with every worker, use [Watch Tests in the Browser window](browser.md#watch-your-tests).
 - **The workers**: while a run goes, each worker has a line with its project, its test and the step it is at, such as `click getByRole('button', { name: 'Pay' })`.
 - **The results grid** has a row per test, grouped by file, and a column per project of the configuration (each browser). Each cell has the result and the time. **Last 10 runs** shows the test's past results, and **Flaky** how often it passed only on a retry, or failed and then passed with nothing changed. Filter by **Failed**, **Flaky** or **Slow** (over 4 s), or by text.
 - **A test's detail**, when you pick a cell or a row:

@@ -639,6 +639,7 @@ impl Processes {
         let host = crate::host::host(cx);
         cx.background_executor()
             .spawn(async move {
+                crate::browser::stop_leftovers();
                 let snap = scan::Scanner::new(host.clone()).quick_snapshot(&known.cache);
                 let targets: Vec<(u32, u64, String)> = rows(&*host, &snap, &known)
                     .into_iter()

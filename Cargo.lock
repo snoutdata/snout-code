@@ -6965,6 +6965,7 @@ name = "snout-app"
 version = "1.0.28"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "dekobon-tree-sitter-groovy",
  "embed-resource",
  "epaint_default_fonts",
@@ -6978,6 +6979,7 @@ dependencies = [
  "i18n-embed",
  "i18n-embed-fl",
  "ignore",
+ "image",
  "libc",
  "log",
  "lsp-types",

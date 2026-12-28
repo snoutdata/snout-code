@@ -26,6 +26,11 @@ fn main() {
         agent_e2e::run(claude.into(), project.into(), lock.into(), out.into());
         return;
     }
+    // Real browsers and test runs in the Browser window (see `screenshots/browser_e2e.rs`).
+    if let (Some(project), Some(out)) = (std::env::var_os("SNOUT_E2E_WATCH"), std::env::var_os("SNOUT_SCREENSHOT")) {
+        browser_e2e::run(project.into(), std::env::var("SNOUT_E2E_PAGE").ok(), out.into());
+        return;
+    }
     shots::run();
 }
 
@@ -36,6 +41,10 @@ mod docs;
 #[cfg(target_os = "macos")]
 #[path = "screenshots/agent_e2e.rs"]
 mod agent_e2e;
+
+#[cfg(target_os = "macos")]
+#[path = "screenshots/browser_e2e.rs"]
+mod browser_e2e;
 
 #[cfg(not(target_os = "macos"))]
 fn main() {
@@ -3433,7 +3442,7 @@ sleep 30
     }
 
     pub fn run() {
-        // Every tool window in every dock, when asked for by name only (57 shots).
+        // Every tool window in every dock, when asked for by name only (60 shots).
         if std::env::var("SNOUT_SHOT_ONLY").is_ok_and(|o| o.contains("tool-at")) {
             use snout_app::workspace::{Side, Tool};
             let tools = [
@@ -3456,6 +3465,7 @@ sleep 30
                 Tool::AgentLog,
                 Tool::AgentView,
                 Tool::Cypress,
+                Tool::Browser,
             ];
             for side in [Side::Right, Side::Bottom, Side::Left] {
                 for tool in tools {

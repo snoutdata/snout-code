@@ -251,6 +251,25 @@ fn mac_defaults() -> Vec<Binding> {
         // not to GPUI Kit's Root, which would move the keyboard to the window's next field.
         ("tab", Box::new(gpui::NoAction), Some("Terminal")),
         ("shift-tab", Box::new(gpui::NoAction), Some("Terminal")),
+        // In a page of the Browser window the keys are the page's, or the browser's own (F5
+        // reloads), not the commands they run around it: ⌘⌫ (Delete on Linux and Windows)
+        // deletes text there, and must never move a file to the Trash.
+        ("tab", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("shift-tab", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("escape", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("up", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("down", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("cmd-backspace", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("delete", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("ctrl-d", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("cmd-a", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("cmd-c", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("cmd-x", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("cmd-v", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("cmd-z", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("cmd-shift-z", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("cmd-l", Box::new(gpui::NoAction), Some("BrowserPage")),
+        ("f5", Box::new(gpui::NoAction), Some("BrowserPage")),
         // A change Claude Code proposes: ⌘↩ accepts it, Esc (once the editor has nothing
         // of its own to dismiss) rejects it.
         ("cmd-enter", Box::new(e::AcceptChanges), Some("ClaudeReview")),
@@ -720,6 +739,29 @@ mod tests {
                 assert_eq!(ours.len(), 1, "{keys}: {ours:?}");
             }
         });
+    }
+
+    /// Typing in a page of the Browser window never reaches the workspace's commands on the same
+    /// keys, on any system: Delete in a web form is not Move to the Trash.
+    #[test]
+    fn a_page_keeps_the_keys_the_workspace_uses() {
+        for linux in [false, true] {
+            let keys = |context: &str| -> Vec<(String, &'static str)> {
+                let all = mac_defaults().into_iter().filter(|(_, _, c)| *c == Some(context));
+                all.filter_map(|(keys, action, _)| {
+                    let keys = if linux { linux_keys(keys, action.name())? } else { keys.to_owned() };
+                    Some((keys, action.name()))
+                })
+                .collect()
+            };
+            let page: Vec<String> = keys("BrowserPage").into_iter().map(|(k, _)| k).collect();
+            let edits = ["snout::Trash", "snout::Back", "snout::PrevCommit", "snout::NextCommit", "input::SelectAll"];
+            let workspace: Vec<_> = keys("Workspace").into_iter().filter(|(_, a)| edits.contains(a)).collect();
+            assert_eq!(workspace.len(), edits.len(), "{workspace:?}");
+            for (keys, action) in workspace {
+                assert!(page.contains(&keys), "{keys} in a page runs {action} (Linux: {linux})");
+            }
+        }
     }
 
     #[test]

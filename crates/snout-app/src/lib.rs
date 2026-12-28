@@ -8,6 +8,7 @@ pub mod agents;
 pub mod art;
 pub mod background;
 pub mod branch_popup;
+pub mod browser;
 pub mod claude_ide;
 pub mod commit_tab;
 pub mod components;
@@ -75,6 +76,8 @@ mod angular_tests;
 mod autosave_tests;
 #[cfg(test)]
 mod blame_tests;
+#[cfg(test)]
+mod browser_tests;
 #[cfg(test)]
 mod code_tests;
 #[cfg(test)]

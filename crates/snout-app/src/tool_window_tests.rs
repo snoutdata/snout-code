@@ -38,6 +38,7 @@ fn each_tool_window_has_one_header_and_an_illustrated_empty_state(cx: &mut TestA
         (Tool::AgentLog, false),
         (Tool::AgentView, false),
         (Tool::Tests, true),
+        (Tool::Browser, true),
     ];
     for (tool, empty) in tools {
         cx.update(|_, cx| model.update(cx, |m, _| m.output.clear()));
@@ -99,6 +100,7 @@ fn panel_name(tool: Tool) -> &'static str {
         Tool::AgentView => "Agent View",
         Tool::Tests => "Tests",
         Tool::Cypress => "Cypress",
+        Tool::Browser => "Browser",
     }
 }
 
@@ -326,6 +328,7 @@ fn every_tool_window_comes_back_where_it_was_and_big_enough(cx: &mut TestAppCont
         Tool::AgentLog,
         Tool::AgentView,
         Tool::Cypress,
+        Tool::Browser,
     ];
     // Docks dragged small first: showing a tool window must give it its room back.
     vcx.update(|w, cx| {

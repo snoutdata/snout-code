@@ -2,7 +2,7 @@
 
 The tool windows sit around the editor: Run, Debug, Build, Output, Terminal, Problems and the
 agent console in the bottom dock, with Tests for a Playwright project; Structure, Hierarchy,
-Gradle, Maven, Spring (for a Java project), Cypress (for a package with Cypress specs), Notifications and Agent Changes
+Gradle, Maven, Spring (for a Java project), Cypress (for a package with Cypress specs), [Browser](browser.md), Notifications and Agent Changes
 on the right; the Project view on the
 left. Each can [move to another dock](#move-a-tool-window). The stripes down the window's edges
 open them, and so do the View, Build and Tools menus.
@@ -62,6 +62,7 @@ A window with nothing to show yet says why, with a drawing, and offers the next 
 | Gradle, Maven | No tasks yet, No goals yet | **Sync the Gradle Project**, **Reload the Maven Project** |
 | Spring | No Spring model yet | **Read the Spring Model** |
 | Notifications | No notifications | **Show Output** |
+| Browser | Open a page | None: type an address, like `localhost:3000` |
 | Agent Log | No calls yet | None: what an agent asks of SnoutCode shows here |
 | Agent View | Nothing shown yet | None: what an agent chooses to show you appears here |
 | Agent Changes | No changes from agents yet | **Open the Agent Console** |

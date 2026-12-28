@@ -38,7 +38,7 @@ const BOTTOM_H: f32 = 160.;
 const SPRING_W: f32 = 460.;
 
 /// The least width a side dock opens to for a terminal (the agent console, the Terminal):
-/// an agent's screen needs its columns.
+/// an agent's screen needs its columns. A web page needs as much.
 const TERMINAL_SIDE_W: f32 = 480.;
 
 /// Give the dock at `place` the room `tool`'s window needs there ([`Tool::least`]), when it
@@ -77,6 +77,8 @@ pub enum Tool {
     Tests,
     /// The specs of a package that tests with Cypress.
     Cypress,
+    /// A page beside the code, and the browsers of the tests that run.
+    Browser,
 }
 
 /// A dock a tool window can be moved to.
@@ -150,7 +152,7 @@ pub fn dock_of(dock: &DockArea, id: PanelId) -> Option<DockPlacement> {
 }
 
 /// The tool windows in the order the stripes list them, whichever dock they are in.
-const ORDER: [Tool; 16] = [
+const ORDER: [Tool; 17] = [
     Tool::Tests,
     Tool::Run,
     Tool::Debug,
@@ -165,6 +167,7 @@ const ORDER: [Tool; 16] = [
     Tool::Maven,
     Tool::Spring,
     Tool::Cypress,
+    Tool::Browser,
     Tool::Notifications,
     Tool::ClaudeChanges,
 ];
@@ -176,7 +179,7 @@ impl Tool {
         match (place, self) {
             (DockPlacement::Bottom, _) => BOTTOM_H,
             (_, Tool::Spring) => SPRING_W,
-            (_, Tool::Claude | Tool::Terminal) => TERMINAL_SIDE_W,
+            (_, Tool::Claude | Tool::Terminal | Tool::Browser) => TERMINAL_SIDE_W,
             _ => SIDE_W,
         }
     }
@@ -192,7 +195,8 @@ impl Tool {
             | Tool::ClaudeChanges
             | Tool::Structure
             | Tool::Hierarchy
-            | Tool::Cypress => DockPlacement::Right,
+            | Tool::Cypress
+            | Tool::Browser => DockPlacement::Right,
             _ => DockPlacement::Bottom,
         }
     }
@@ -219,6 +223,7 @@ impl Tool {
             "Hierarchy" => Tool::Hierarchy,
             "Tests" => Tool::Tests,
             "Cypress" => Tool::Cypress,
+            "Browser" => Tool::Browser,
             _ => return None,
         })
     }
@@ -244,6 +249,7 @@ impl Tool {
             Tool::AgentView => Icon::Gear,
             Tool::Tests => Icon::TestFolder,
             Tool::Cypress => Icon::Locate,
+            Tool::Browser => Icon::Endpoint,
         }
     }
 
@@ -269,6 +275,7 @@ impl Tool {
             Tool::Hierarchy => 0,
             Tool::Tests => 4,
             Tool::Cypress => 2,
+            Tool::Browser => 5,
         }
     }
 
@@ -293,6 +300,7 @@ impl Tool {
             Tool::AgentView => ts!("stripes-agent-view"),
             Tool::Tests => ts!("stripes-tests"),
             Tool::Cypress => ts!("stripes-cypress"),
+            Tool::Browser => ts!("stripes-browser"),
         }
     }
 
@@ -317,6 +325,7 @@ impl Tool {
             Tool::AgentView => "stripe-agent-view",
             Tool::Tests => "stripe-tests",
             Tool::Cypress => "stripe-cypress",
+            Tool::Browser => "stripe-browser",
         }
     }
 }
@@ -438,6 +447,7 @@ impl Workspace {
             Tool::AgentView => Some(self.tabs.agent_view),
             Tool::Tests => Some(self.tabs.tests),
             Tool::Cypress => Some(self.tabs.cypress),
+            Tool::Browser => Some(self.tabs.browser),
         }
     }
 

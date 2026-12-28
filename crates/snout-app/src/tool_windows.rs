@@ -32,6 +32,7 @@ pub fn title(panel_name: &str) -> &str {
         "Structure" => ts!("cmd-structure"),
         "Hierarchy" => ts!("cmd-hierarchy"),
         "Tests" => ts!("stripes-tests"),
+        "Browser" => ts!("stripes-browser"),
         other => other,
     }
 }

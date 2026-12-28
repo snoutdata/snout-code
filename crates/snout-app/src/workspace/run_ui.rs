@@ -39,6 +39,7 @@ impl Workspace {
             RunsEvent::Ended(id) => self.tool_ended(*id, window, cx),
             RunsEvent::Said(id, v) => self.tool_said(*id, v, window, cx),
             RunsEvent::ShowTests => self.show_tool(crate::workspace::Tool::Tests, window, cx),
+            RunsEvent::Watch(..) => self.show_tool(crate::workspace::Tool::Browser, window, cx),
             // The bars of what the run lacks (playwright::setup and the hub raise them).
             RunsEvent::NotStarted(_) => cx.notify(),
             RunsEvent::AskAgent { root, title, prompt } => {

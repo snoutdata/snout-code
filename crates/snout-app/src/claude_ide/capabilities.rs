@@ -524,6 +524,7 @@ const WINDOWS: &[(&str, Target)] = &[
     ("Spring", Target::Tool(Tool::Spring)),
     ("Tests", Target::Tool(Tool::Tests)),
     ("Cypress", Target::Tool(Tool::Cypress)),
+    ("Browser", Target::Tool(Tool::Browser)),
     ("Agent Changes", Target::Tool(Tool::ClaudeChanges)),
     ("Structure", Target::Tool(Tool::Structure)),
     ("Hierarchy", Target::Tool(Tool::Hierarchy)),

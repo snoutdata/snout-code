@@ -616,6 +616,8 @@ pub enum RunsEvent {
     AskAgent { root: PathBuf, title: String, prompt: String },
     /// A run of the package at this folder did not start.
     NotStarted(PathBuf),
+    /// Session `id`'s tests run in browsers that can be watched, found there.
+    Watch(u64, crate::browser::watch::Source),
 }
 
 pub struct Runs {
