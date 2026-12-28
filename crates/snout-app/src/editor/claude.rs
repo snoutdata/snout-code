@@ -1422,22 +1422,6 @@ fn line_at(text: &str, offset: usize) -> usize {
     text.as_bytes()[..offset.min(text.len())].iter().filter(|&&b| b == b'\n').count()
 }
 
-#[cfg(test)]
-mod line_at_tests {
-    use super::line_at;
-
-    #[test]
-    fn an_offset_inside_a_character_is_on_its_line() {
-        let text = "a\n\u{e9}\u{2014}\nz";
-        for offset in 0..=text.len() + 1 {
-            let line = line_at(text, offset);
-            assert_eq!(line, text.bytes().take(offset).filter(|&b| b == b'\n').count());
-        }
-        assert_eq!(line_at(text, 3), 1);
-        assert_eq!(line_at(text, text.len()), 2);
-    }
-}
-
 // ----- Who wrote which lines: the agents' lane in the gutter, its card, Annotate ----------
 
 /// A run of lines in the agents' lane: the lines (empty where lines were only taken out),
@@ -1790,5 +1774,21 @@ impl EditorPanel {
                 .with_priority(2)
                 .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod line_at_tests {
+    use super::line_at;
+
+    #[test]
+    fn an_offset_inside_a_character_is_on_its_line() {
+        let text = "a\n\u{e9}\u{2014}\nz";
+        for offset in 0..=text.len() + 1 {
+            let line = line_at(text, offset);
+            assert_eq!(line, text.bytes().take(offset).filter(|&b| b == b'\n').count());
+        }
+        assert_eq!(line_at(text, 3), 1);
+        assert_eq!(line_at(text, text.len()), 2);
     }
 }
